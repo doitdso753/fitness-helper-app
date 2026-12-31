@@ -2,7 +2,7 @@
 
 운동과 휴식 시간을 관리하는 iOS·Android 타이머 앱입니다. 휴식 시간만 한 번 재거나, 운동과 휴식을 여러 세트 반복하도록 설정할 수 있는 앱을 목표로 합니다.
 
-**현재 개발 단계는 M0(기반 구축)입니다.** 모바일과 웹에서 각각 첫 화면과 시스템 테마 전환을 확인할 수 있습니다. 타이머 실행과 저장, 모바일 앱 안에서 웹 화면을 여는 기능은 아직 구현 전입니다.
+**현재 개발 단계는 M0(기반 구축)입니다.** 개발 빌드에서 WebView 홈과 네이티브 타이머 화면 사이를 이동할 수 있습니다. 타이머 실행과 저장, 배포용 웹 내장은 후속 작업입니다.
 
 [개발 현황](PROGRESS.md) · [작업 목록](TASKS.md) · [테스트 목록](TEST_CASES.md)
 
@@ -63,11 +63,20 @@ pnpm --filter @fitness/mobile run ios
 pnpm --filter @fitness/mobile run android
 ```
 
-설치 후 다시 실행할 때는 Metro를 시작하고 기기에서 앱을 엽니다.
+설치 후에는 [웹 서버](#웹-실행)를 실행하고 별도 터미널에서 Metro를 시작합니다. 이미 실행 중인 서버는 그대로 사용합니다.
 
 ```bash
 pnpm dev:mobile
 ```
+
+iOS 시뮬레이터는 호스트의 `127.0.0.1`에 직접 연결합니다. Android 에뮬레이터에서는 별도 터미널에서 웹 서버와 Metro 포트를 연결합니다.
+
+```bash
+adb -e reverse tcp:5173 tcp:5173
+adb -e reverse tcp:8081 tcp:8081
+```
+
+Android 17(API 37)에서 Metro에 연결되지 않으면 개발 앱의 로컬 네트워크 권한(`ACCESS_LOCAL_NETWORK`)을 확인하고 앱을 다시 시작합니다. 앱에서 [홈과 타이머 화면 이동](TEST_CASES.md#m0-07)을 확인할 때까지 두 서버를 유지하세요.
 
 ### 웹 빌드
 
@@ -75,17 +84,17 @@ pnpm dev:mobile
 pnpm build:web
 ```
 
-빌드 결과는 `apps/web/dist/`에 생성됩니다.
+빌드 과정에서 HTML의 JS·CSS 상대 경로를 검사합니다. 웹 서버를 끈 뒤 `apps/web/dist/` 폴더 구조를 유지한 채 `index.html`을 브라우저로 열어 스톱워치 아이콘과 Fitness Helper 제목을 확인합니다. 모바일 WebView의 오프라인 동작은 [TC-M0-09-01](TEST_CASES.md#m0-06)에서 별도로 검증합니다.
 
 ### Docker 실행 (선택)
 
-로컬 웹 서버를 끈 뒤 같은 주소에서 접속합니다.
+로컬 웹 서버와 Docker는 5173 포트를 공유합니다. 로컬 서버를 끄고 아래 명령을 실행한 뒤 [웹 홈](http://127.0.0.1:5173/#/)에 접속합니다.
 
 ```bash
 docker compose up -d --build web
 ```
 
-종료하려면 `docker compose down`을 실행합니다.
+컨테이너의 의존성은 호스트와 분리됩니다. 패키지나 Vite 설정을 변경하면 위 명령으로 이미지를 다시 빌드합니다. 종료하려면 `docker compose down`을 실행합니다.
 
 ## 디렉터리 구성
 

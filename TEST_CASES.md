@@ -2,7 +2,7 @@
 
 [진척 현황](PROGRESS.md) · [작업과 완료 기준](TASKS.md) · [상태 전이](docs/TIMER_STATE_MACHINE.md) · [DB 제약](docs/DATABASE.md) · [Bridge v1](docs/WEBVIEW_BRIDGE.md)
 
-**v3.12-S2 · 2026-12-30**　전체 71건 중 16건 통과, 0건 차단, 55건 미실행.
+**v3.12-S2 · 2026-12-31**　전체 71건 중 17건 통과, 0건 차단, 54건 미실행.
 
 ## 실행 및 판정 방법
 
@@ -46,12 +46,23 @@
 | 케이스 ID | 유형 | 실행 절차 | 기대 결과 | 결과·근거 |
 | --- | --- | --- | --- | --- |
 | TC-M0-06-01 | 환경 | 웹 개발 서버를 시작한 후 pnpm build:web 실행. 출력물의 JS·CSS 참조를 확인한다. | 개발 화면과 빌드가 정상이고 번들이 개발 서버와 외부 CDN 없이 로드 가능하다. | 통과 R-014 |
-| TC-M0-07-01 | 양 OS | 화면을 열고 뒤로가기를 반복한 후 같은 경로를 연속 요청한다. | 루트가 중복 생성되지 않으며 예상 경로로 돌아온다. | 미실행 |
+| [TC-M0-07-01](#m0-07) | 양 OS | 화면을 열고 뒤로가기를 반복한 후 같은 경로를 연속 요청한다. | 루트가 중복 생성되지 않으며 예상 경로로 돌아온다. | 통과 R-015 |
 | TC-M0-08-01 | 단위 | 정상 설정을 DTO로 왕복한 뒤 알 수 없는 키, 잘못된 UUID, 초 단위가 아닌 1500ms, 누락 필드를 넣는다. | 정상 데이터는 손실 없이 복원되고 잘못된 입력은 저장 전에 거부된다. | 통과 R-003 |
 | TC-M0-09-01 | 양 OS | 비행기 모드에서 번들을 열고 새로고침한 뒤 외부 페이지·iframe·개발 서버로 이동해 본다. | 내장 화면은 표시되고 외부 문서 이동과 신뢰되지 않은 문서의 명령은 차단된다. | 미실행 |
 | TC-M0-10-01 | 양 OS | 리스너 등록 전후로 APP_READY를 보내고 DB 준비를 지연한 뒤 SETTINGS_GET을 호출한다. | BUSY 이후 제한된 재시도로 연결되고 이벤트를 놓쳐도 최종 설정을 한 번 반영한다. | 미실행 |
 | TC-M0-10-02 | 통합 | 잘못된 응답, 지원하지 않는 버전, 미등록 명령, 64 KiB 초과 메시지 및 Web에서 START_SET을 보낸다. | v1 계약에 따라 거부하고 DB와 타이머 상태를 변경하지 않는다. | 미실행 |
 | TC-M0-10-03 | 통합 | 테스트용 저장 명령 응답을 유실시킨 뒤 같은 commandId와 새 requestId로 재요청한다. 이후 같은 commandId로 내용만 바꾼다. | 첫 재요청은 원 결과를 반환해 저장은 1회다. 다른 내용은 CONFLICT이며 늦은 응답은 무시한다. | 미실행 |
+
+<a id="m0-07"></a>
+
+### TC-M0-07-01 · 개발 빌드의 홈과 타이머 화면 이동
+
+1. [모바일 실행 방법](README.md#모바일-실행)에 따라 웹 서버와 Metro를 시작하고 대상 기기를 연결한다.
+2. Fitness Helper 개발 앱에서 스톱워치 아이콘이 보이는 웹 홈을 확인한다. 서버 시작 전에 로딩에 실패했다면 서버를 시작한 후 ‘다시 시도’를 누른다.
+3. ‘타이머 열기’를 연속으로 눌러 네이티브 타이머 화면이 하나만 열리는지 확인한다.
+4. 상단 뒤로가기를 한 번 눌러 웹 홈으로 돌아온다. 같은 순서를 한 번 더 반복한다. Android에서는 두 번째 복귀에 시스템 뒤로가기를 사용한다.
+
+개발 서버 연결과 이동 버튼은 개발 빌드에서만 제공한다. M0-07에서는 타이머 세션을 생성하거나 WebView에 Bridge 메시지 처리기를 등록하지 않는다. 배포 빌드는 네이티브 초기 화면을 유지하며 내장 웹 자산은 M0-09에서 연결한다.
 
 <a id="m0-11"></a>
 
@@ -285,6 +296,14 @@ macOS 26.6.2, Expo 56.0.24, React Native 0.85.3, 로컬 작업본. [실행 절�
 - 개발 서버를 종료하고 포트 연결 실패 확인 후 별도 Chrome 프로필에서 file:// 경로로 dist/index.html#/을 열었다. 두 DOM 모두 Fitness Helper 제목이 렌더링됐다. 390×844 캡처 두 파일 cmp 결과 동일. 로컬 증빙 .tools/web-dev.png, .tools/web-local.png, .tools/web-build.log.
 - pnpm run check:ci 통과. 타입·린트, Node 2건, SQL 9건, 빌드 자산 검사 1건 성공. Vite에서 React Router 지시문과 Zod 주석 관련 경고가 발생했다. pnpm test:ci도 정상 0 → TS2322 오류 2 → 복구 0으로 통과.
 - Docker 데몬 시작 후 docker compose config --quiet 및 docker compose build web 성공. Docker 개발 서버와 HMR, 원격 GitHub Actions는 미실행이다. Native 자산 로딩 및 비행기 모드 확인은 M0-09에서 수행한다.
+
+### R-015 · 2026-12-31 · TC-M0-07-01 양 OS 통과
+
+Fitness Helper Debug(local.fitnesshelper.mobile), Expo SDK 58. [실행 절차](#m0-07). 기존 Metro가 과거 앱을 제공해 캐시를 초기화했다. 첫 Android 시도에서 initialRouteName 지원 중단 경고가 버튼을 가려 입력이 개발 도구로 전달됐다. anchor로 변경 후 재실행했다.
+
+- Android 17 API 37 에뮬레이터. Gradle assembleDebug 성공. adb reverse로 웹 서버 연결 후 홈의 타이머 열기를 연속 두 번 누르고 시스템 뒤로가기 한 번으로 웹 홈에 복귀했다. 두 차례 모두 동일했다. 로컬 증빙 .tools/m7a1open-s.png, m7a1back-s.png, m7a2open-s.png, m7a2back-s.png.
+- iPhone 18 Pro 시뮬레이터 iOS 27.3. xcodebuild FitnessHelper Debug 성공. UI 직접 조작 권한이 없어 임시 검증 코드로 실제 router.navigate('/timer')를 연속 3회 호출한 뒤 router.back() 한 번으로 홈에 복귀했다. 두 차례 반복 시 canGoBack()이 false → true → false → true → false로 전환됐다. 네이티브 헤더 및 웹 홈을 각 차례 캡처했다(.tools/m7i4-s.png, m7i5-s.png, m7i6-s.png, m7i8-s.png). 임시 코드는 제거했다. iOS 제스처는 미검증이다.
+- pnpm run check:ci 통과. 타입 검사, 린트, Node 4건, SQL 9건, 웹 빌드 및 자산 검사 1건 성공. 변경된 앱 파일과 테스트의 Prettier 검사 통과. Expo export --platform all로 생성한 두 Hermes 파일에서 127.0.0.1:5173과 임시 검증 코드 식별자가 검출되지 않았다. 오프라인 WebView 로딩은 M0-09에서 검증한다.
 
 ### 다음 실행 기록 양식
 
