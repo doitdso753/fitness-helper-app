@@ -407,7 +407,7 @@ fitness-app/
 | INF-001 | P0 | 단일 repo + pnpm workspace; clean clone 후 고정 Node/pnpm, frozen lockfile 설치, lint/typecheck/test 실행 가능. Submodule 사용하지 않음. |
 | INF-002 | P0 | Web Dockerfile 및 compose.yaml; root build context, Vite 0.0.0.0:5173, HMR, 호스트/컨테이너 node_modules 분리; Docker 없이도 Web 실행 가능. |
 | INF-003 | P0 | Native Metro/Expo/Xcode/Android Studio는 로컬; iOS Simulator localhost, Android Emulator 10.0.2.2, 실기기 개발 PC LAN 주소. 개발 HTTP 예외는 release에 미포함. |
-| INF-004 | P0 | Vite build → 정적 자산을 모바일 패키징에 포함; 상대 경로·hash routing 또는 검증된 로컬 라우팅; EAS/로컬 빌드 전에 생성. 비행기 모드 최초 실행에서 P0에 실제 구현된 웹 페이지 로드. |
+| INF-004 | P0 | Vite build → 정적 자산을 모바일 패키징에 포함; 상대 경로·hash routing 또는 검증된 로컬 라우팅; EAS/로컬 빌드 전에 생성. 비행기 모드 최초 실행에서 P0에 실제 구현된 웹 페이지 로드. [검증 환경 ADR](ADR-m0-09-ios-offline.md)에 따라 M0-09의 iOS는 시뮬레이터 네트워크 차단으로 검증하고 M1-25 출시 전에는 iPhone 실기기 비행기 모드 검증을 필수로 한다. |
 | INF-005 | P0 | PR CI: 설치, lint, strict typecheck, unit/integration, Web build, Docker build smoke test. 앱 스토어 배포는 별도 승인/태그 기반으로 진행. |
 | INF-006 | P0 | .env.example만 커밋. 키/서명 인증서/실제 DB/인바디 원본/빌드 산출물 제외. 생성된 ios/android는 prebuild로 재현 가능한 경우만 제외. |
 | INF-007 | P4/별도 확장 | 필요 시 apps/api, PostgreSQL, Redis 등 compose profile 추가; MVP에 별도 DB 컨테이너/백엔드 없음. |

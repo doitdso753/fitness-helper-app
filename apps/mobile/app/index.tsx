@@ -5,30 +5,57 @@ import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { Button } from '../src/components/Controls';
-import { isHomeRequest } from '../src/navigation/web-home';
+import embedded from '../web-build/home.embedded.json';
+import { embeddedHome, isHomeRequest } from '../src/navigation/web-home';
 
-const developmentHome = __DEV__ ? 'http://127.0.0.1:5173/' : null;
+// 개발 빌드에서 명시적으로 설정한 경우에만 웹 개발 서버 사용
+const developmentHome =
+  __DEV__ && process.env.EXPO_PUBLIC_WEB_DEV === '1'
+    ? 'http://127.0.0.1:5173/'
+    : null;
+const localSource = { html: embedded.html, baseUrl: embeddedHome };
 
 export default function HomeScreen() {
   const router = useRouter();
+  const [home, setHome] = useState(developmentHome ?? embeddedHome);
+  const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
+  const local = home === embeddedHome;
   const colors = useColorScheme() === 'dark' ? tokens.dark : tokens.light;
-  const showFailure = () => setFailed(true);
+  // 개발 서버 오류 시 내장 홈으로 전환하고 내장 홈도 실패하면 재시도 화면 표시
+  const showFailure = () => {
+    if (!local) setHome(embeddedHome);
+    else setFailed(true);
+  };
 
   return (
     <SafeAreaView style={styles.screen}>
-      {developmentHome && !failed ? (
+      {!failed ? (
         <WebView
-          source={{ uri: developmentHome }}
+          key={home + revision}
+          source={local ? localSource : { uri: home }}
           style={{ backgroundColor: colors.surface }}
-          // Handle every scheme here. WebView otherwise forwards unmatched URLs to the OS.
+          // 허용되지 않은 URL의 외부 앱 실행을 막기 위해 모든 스킴을 앱에서 직접 검사
           originWhitelist={['*']}
-          onShouldStartLoadWithRequest={(request) =>
-            isHomeRequest(developmentHome, request)
-          }
+          onShouldStartLoadWithRequest={(request) => {
+            if (!isHomeRequest(home, request)) return false;
+            // 새로고침 시 기준 URL로 네트워크 요청이 나가지 않도록 내장 HTML로 WebView 재생성
+            if (local && request.navigationType === 'reload') {
+              setRevision((value) => value + 1);
+              return false;
+            }
+            return true;
+          }}
           onOpenWindow={() => {}}
           javaScriptCanOpenWindowsAutomatically={false}
           allowFileAccess={false}
+          allowFileAccessFromFileURLs={false}
+          allowUniversalAccessFromFileURLs={false}
+          mixedContentMode="never"
+          domStorageEnabled={false}
+          onLoadStart={({ nativeEvent }) => {
+            if (!isHomeRequest(home, nativeEvent)) showFailure();
+          }}
           allowsBackForwardNavigationGestures={false}
           onError={showFailure}
           onHttpError={showFailure}
@@ -43,14 +70,11 @@ export default function HomeScreen() {
           >
             Fitness Helper
           </Text>
-          {failed && (
-            <>
-              <Text accessibilityRole="alert" style={{ color: colors.text }}>
-                홈을 불러오지 못했습니다.
-              </Text>
-              <Button label="다시 시도" onPress={() => setFailed(false)} />
-            </>
-          )}
+
+          <Text accessibilityRole="alert" style={{ color: colors.text }}>
+            홈을 불러오지 못했습니다.
+          </Text>
+          <Button label="다시 시도" onPress={() => setFailed(false)} />
         </View>
       )}
       {__DEV__ && (

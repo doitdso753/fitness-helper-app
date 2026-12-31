@@ -9,14 +9,15 @@
     "test": "node --test tests/*.test.mjs && python3 tests/verify_p0_sql.py",
     "lint": "node scripts/check-boundaries.mjs && eslint apps packages scripts tests",
     "typecheck": "tsc -p tsconfig.json",
-    "check:ci": "pnpm typecheck && pnpm lint && pnpm test && pnpm build:web",
+    "check:ci": "pnpm typecheck && pnpm lint && pnpm test && pnpm bundle:web && pnpm --filter @fitness/web exec node --test tests/bundle.test.mjs",
     "test:ci": "sh scripts/verify-ci.sh",
     "dev:mobile": "pnpm --filter @fitness/mobile start",
     "dev:web": "pnpm --filter @fitness/web dev",
     "build:web": "pnpm --filter @fitness/web build",
     "format": "prettier --write apps packages scripts tests",
     "format:check": "prettier --check apps packages scripts tests",
-    "lint:fix": "eslint apps packages scripts tests --fix"
+    "lint:fix": "eslint apps packages scripts tests --fix",
+    "bundle:web": "node scripts/bundle-web.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

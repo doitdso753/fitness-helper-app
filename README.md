@@ -2,7 +2,7 @@
 
 운동과 휴식 시간을 관리하는 iOS·Android 타이머 앱입니다. 휴식 시간만 한 번 재거나, 운동과 휴식을 여러 세트 반복하도록 설정할 수 있는 앱을 목표로 합니다.
 
-**현재 개발 단계는 M0(기반 구축)입니다.** 개발 빌드에서 WebView 홈과 네이티브 타이머 화면 사이를 이동할 수 있습니다. 타이머 실행과 저장, 배포용 웹 내장은 후속 작업입니다.
+**현재 개발 단계는 M0(기반 구축)입니다.** 개발 빌드에서 WebView 홈과 네이티브 타이머 화면 사이를 이동할 수 있습니다. 기본 홈은 앱에 내장되며 타이머 실행과 저장은 후속 작업입니다.
 
 [개발 현황](PROGRESS.md) · [작업 목록](TASKS.md) · [테스트 목록](TEST_CASES.md)
 
@@ -63,20 +63,11 @@ pnpm --filter @fitness/mobile run ios
 pnpm --filter @fitness/mobile run android
 ```
 
-설치 후에는 [웹 서버](#웹-실행)를 실행하고 별도 터미널에서 Metro를 시작합니다. 이미 실행 중인 서버는 그대로 사용합니다.
+설치 후 개발 앱은 `pnpm dev:mobile`로 Metro를 시작합니다. Android에서는 `adb -e reverse tcp:8081 tcp:8081`로 연결합니다. Android 17에서 연결에 실패하면 개발 앱의 로컬 네트워크 권한을 확인하세요.
 
-```bash
-pnpm dev:mobile
-```
+기본 홈은 Metro 설정을 읽을 때 생성됩니다. 웹 코드를 수정한 뒤 `pnpm bundle:web`을 실행하고 앱을 새로고침하세요. Release 빌드에는 HTML과 JS, CSS가 함께 포함되며 Metro와 웹 서버가 필요 없습니다.
 
-iOS 시뮬레이터는 호스트의 `127.0.0.1`에 직접 연결합니다. Android 에뮬레이터에서는 별도 터미널에서 웹 서버와 Metro 포트를 연결합니다.
-
-```bash
-adb -e reverse tcp:5173 tcp:5173
-adb -e reverse tcp:8081 tcp:8081
-```
-
-Android 17(API 37)에서 Metro에 연결되지 않으면 개발 앱의 로컬 네트워크 권한(`ACCESS_LOCAL_NETWORK`)을 확인하고 앱을 다시 시작합니다. 앱에서 [홈과 타이머 화면 이동](TEST_CASES.md#m0-07)을 확인할 때까지 두 서버를 유지하세요.
+웹 개발 서버에 연결하려면 [웹 서버](#웹-실행)를 시작하고 Android는 `adb -e reverse tcp:5173 tcp:5173`도 실행합니다. 이어서 Metro를 `EXPO_PUBLIC_WEB_DEV=1 pnpm dev:mobile`로 다시 시작하세요. 이 옵션은 개발 빌드에만 적용됩니다. [홈과 타이머 화면 이동](TEST_CASES.md#m0-07)은 기본 내장 홈에서도 확인할 수 있습니다.
 
 ### 웹 빌드
 
@@ -84,7 +75,7 @@ Android 17(API 37)에서 Metro에 연결되지 않으면 개발 앱의 로컬 �
 pnpm build:web
 ```
 
-빌드 과정에서 HTML의 JS·CSS 상대 경로를 검사합니다. 웹 서버를 끈 뒤 `apps/web/dist/` 폴더 구조를 유지한 채 `index.html`을 브라우저로 열어 스톱워치 아이콘과 Fitness Helper 제목을 확인합니다. 모바일 WebView의 오프라인 동작은 [TC-M0-09-01](TEST_CASES.md#m0-06)에서 별도로 검증합니다.
+빌드 과정에서 HTML의 JS·CSS 상대 경로를 검사합니다. 웹 서버를 끈 뒤 `apps/web/dist/` 폴더 구조를 유지한 채 `index.html`을 브라우저로 열어 스톱워치 아이콘과 Fitness Helper 제목을 확인합니다. 모바일 WebView의 오프라인 동작은 [TC-M0-09-01](TEST_CASES.md#r-017)에서 검증합니다. [iOS 오프라인 검증 기준](docs/ADR-m0-09-ios-offline.md)에 따라 M1 출시 전에는 iPhone 실기기 비행기 모드로 다시 확인합니다.
 
 ### Docker 실행 (선택)
 

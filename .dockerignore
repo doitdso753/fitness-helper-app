@@ -10,3 +10,4 @@
 !apps/web/tests/**
 !packages/shared/package.json
 !packages/shared/src/**
+!apps/mobile/patches/**

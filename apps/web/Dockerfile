@@ -1,6 +1,7 @@
 FROM node:24.11.1-bookworm-slim
 WORKDIR /workspace
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/mobile/patches/ apps/mobile/patches/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
 RUN npm install --global "$(node -p 'require("./package.json").packageManager')" \

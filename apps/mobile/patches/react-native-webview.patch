@@ -1,0 +1,43 @@
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
+--- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
++++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
+@@ -388,6 +388,8 @@
+             if (source.hasKey("html")) {
+                 val html = source.getString("html")
+                 val baseUrl = if (source.hasKey("baseUrl")) source.getString("baseUrl") else ""
++                // 내장 홈의 최초 로딩과 새로고침 시 네트워크 요청 차단
++                view.settings.blockNetworkLoads = baseUrl == "https://fitness-helper.invalid/"
+                 view.loadDataWithBaseURL(
+                     baseUrl,
+                     html!!,
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
+--- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
++++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
+@@ -66,6 +66,8 @@
+     @Override
+     public void doUpdateVisitedHistory (WebView webView, String url, boolean isReload) {
+       super.doUpdateVisitedHistory(webView, url, isReload);
++      // 내장 HTML 로딩 전에 Chromium이 보고하는 초기 빈 문서 무시
++      if (webView.getSettings().getBlockNetworkLoads() && "data:text/html;charset=utf-8;base64,".equals(url)) return;
+ 
+       ((RNCWebView) webView).dispatchEvent(
+         webView,
+@@ -85,6 +87,18 @@
+ 
+     @Override
+     public boolean shouldOverrideUrlLoading(WebView view, String url) {
++        // JS 응답 지연 시 URL 이동이 기본 허용되지 않도록 네이티브에서 먼저 차단
++        if (view.getSettings().getBlockNetworkLoads()) {
++            if ("https://fitness-helper.invalid/".equals(url) || "https://fitness-helper.invalid/#/".equals(url)) {
++                // 기준 URL에 직접 접속하지 않도록 React에 내장 HTML 재생성 요청
++                WritableMap data = createWebViewEvent(view, url);
++                int tag = RNCWebViewWrapper.getReactTagFromWebView(view);
++                TopShouldStartLoadWithRequestEvent event = new TopShouldStartLoadWithRequestEvent(tag, data);
++                data.putString("navigationType", "reload");
++                ((RNCWebView) view).dispatchEvent(view, event);
++            }
++            return true;
++        }
+         final RNCWebView rncWebView = (RNCWebView) view;
+         final boolean isJsDebugging = rncWebView.getReactApplicationContext().getJavaScriptContextHolder().get() == 0;
+ 

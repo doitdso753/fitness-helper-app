@@ -26,7 +26,13 @@ extensions.configure(com.facebook.react.ReactSettingsExtension) { ex ->
   if (System.getenv('EXPO_USE_COMMUNITY_AUTOLINKING') == '1') {
     ex.autolinkLibrariesFromCommand()
   } else {
-    ex.autolinkLibrariesFromCommand(expoAutolinking.rnConfigCommand)
+    // pnpm 패치로 네이티브 모듈 경로가 바뀌면 자동 연결 설정을 갱신하도록 잠금 파일도 감시
+    def mobile = settings.layout.rootDirectory.dir("../")
+    ex.autolinkLibrariesFromCommand(
+      expoAutolinking.rnConfigCommand,
+      mobile.asFile,
+      mobile.files("package.json", "react-native.config.js", "../../pnpm-lock.yaml")
+    )
   }
 }
 expoAutolinking.useExpoModules()

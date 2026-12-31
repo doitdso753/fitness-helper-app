@@ -68,3 +68,5 @@ credentials.json
 
 # Project archive
 /CODEX_P0_v3_12.zip
+
+apps/mobile/android/.kotlin/
