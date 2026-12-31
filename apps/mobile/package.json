@@ -1,0 +1,31 @@
+{
+  "name": "@fitness/mobile",
+  "private": true,
+  "dependencies": {
+    "@expo/dom-webview": "~58.0.2",
+    "@expo/metro-runtime": "~58.0.19",
+    "@fitness/shared": "workspace:*",
+    "expo": "^58.0.0",
+    "expo-constants": "~58.0.16",
+    "expo-crypto": "~58.0.9",
+    "expo-linking": "~58.0.18",
+    "expo-router": "~58.1.2",
+    "expo-sqlite": "~58.0.20",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-webview": "14.0.1",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.4"
+  },
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "test:bundle": "expo export --platform all --dev --no-bytecode --output-dir dist/dev --max-workers 2"
+  }
+}

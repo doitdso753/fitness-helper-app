@@ -1,0 +1,46 @@
+# AGENTS.md — Fitness Helper (v3.12-S2)
+
+## Scope and source of truth
+- 작업 전 기존 repository/하위 AGENTS.md와 `docs/FITNESS_APP_Development_Spec_v3_12.md`, `docs/UI_STORYBOARD_v3_12.md` 전체를 읽는다. P0 제품 정책은 최신 v3.12 본문, UI는 storyboard, 구현 세부는 `docs/TIMER_STATE_MACHINE.md`, `docs/DATABASE.md`, `docs/WEBVIEW_BRIDGE.md` 및 해당 SQL을 따른다. 이전 버전·변경 이력보다 최신 규칙 우선. 충돌 시 임의 구현하지 말고 충돌을 명시하고 해소한 뒤 변경한다.
+- 현재 M0→M1(P0)만 구현. P1~P4 화면/테이블/빈 패키지/서버/외부 API/동기화는 승인 전 생성하지 않는다. 사용자 요청에 없는 새 기능은 만들지 않는다.
+- P0: 휴식 전용(운동 OFF) 단일 countdown, 세트 없음; 운동 ON 1~100세트; 운동 종료→유효 휴식 자동, 다음 세트 수동; 마지막 세트 휴식 ON/OFF(둘 다 ON인 경우만). 무제한, count-up, 실행 중 세트 변경, +30초, 개별 세트 설정 제외. 실제 운동 실적 추론 금지.
+
+## Architecture
+- 단일 private repo, pnpm Workspace; apps/mobile(React Native+Expo, Expo Router), apps/web(React+Vite, React Router), packages/shared(공통 DTO/Zod/상수/토큰만). Layer-based. features/, packages/core/, packages/domain/, 불필요한 패키지 금지. 앱 간 직접 import 금지.
+- Native 서비스가 유일한 업무 규칙 소유. UI→hook→service→repository/adapter; WebView→typed bridge→Native service. Zustand는 Native 상태 투영, Web TanStack Query는 bridge 조회 cache, UI 상태는 React/Zustand. Web LocalStorage/IndexedDB/SQLite에 업무 데이터 중복 저장 금지. Native timer는 WebView 없이도 동작.
+- SQLite repository만 SQL 사용. parameter binding, transaction, FK, versioned migrations, audit UTC, UUID, soft delete. 실패 시 DB 삭제/재생성 금지. 알림은 commit 후 outbox로 처리. 화면 tick마다 DB 쓰기 금지.
+- 외부 navigation 차단, versioned strict Bridge validation 양방향, allowlist, mutation idempotency/CAS. raw SQL, eval, 임의 file/URL 전달 금지. 실제 릴리스 bundle에 개발 origin 허용 금지.
+
+### M0-03 모듈 경계
+
+| 위치 | 책임 | 허용 방향 |
+| --- | --- | --- |
+| apps/mobile/app, apps/mobile/src/components | Expo Router와 Native 화면 | hooks, components |
+| apps/mobile/src/hooks | 서비스 호출과 Zustand 상태 구독 | services, stores |
+| apps/mobile/src/services | 업무 규칙과 상태 투영 | repositories, adapters, stores |
+| apps/mobile/src/database/repositories | SQL, DB 행 변환 및 이행 | database, adapters |
+| apps/web/src | React Router 화면 및 컴포넌트 | hooks → services → adapters |
+| apps/web/src/adapters | WebView 통신 | 공유 계약 |
+| packages/shared | DTO, Zod, 상수, 디자인 토큰 | 앱 참조 금지 |
+
+앱 간 통신은 [Bridge v1](docs/WEBVIEW_BRIDGE.md)을 사용한다. 모바일 빌드에는 웹의 정적 빌드 결과물만 포함한다. 각 계층의 디렉터리는 실제 파일이 생길 때 만든다.
+
+## Implementation discipline
+- TypeScript strict; `any`, `@ts-ignore`, unsafe cast로 검증 우회하지 않는다. DB snake_case↔DTO camelCase mapper. 컴포넌트 PascalCase, hook useX, 함수 camelCase, 서비스/Repository 파일 kebab-case, 구체적인 오류 코드. UI 문구 한국어, 날짜/시간 표준 및 단위 명확화. 실제 공통화가 필요한 코드만 shared로 이동.
+- 초기 기술 버전은 설치된 환경/공식 호환표로 검증하고 lockfile 커밋; 추측 버전 고정 금지. Node/pnpm/Expo/min OS는 M0 결정 및 기록. Web Docker는 선택 실행, Native 빌드는 host 및 EAS 환경. native asset loading 및 Bridge handshake를 양 플랫폼에서 확인.
+- 외부 의존성은 필요성/라이선스/호환성을 확인, secret/사용자 데이터/서명키를 커밋하지 않는다. 환경값 예제는 비밀 없는 `.env.example`. 디버그 로그에서 전체 데이터/민감값 출력 금지.
+- 기존 사용자 변경 보존, destructive git/reset 금지. 코드와 관련 문서/테스트를 함께 수정. 명세 변경은 사용자 승인 및 ADR 기록. 임의로 버전 번호를 올리거나 요구를 확대하지 않는다.
+
+## Work and verification
+1. repo 조사, 현재 milestone 및 충돌/누락 파악. 작은 구현 계획과 검증 기준 작성.
+2. M0: workspace, TypeScript/lint/test scripts, bundled web + offline/fallback, Bridge handshake, SQLite migration, CI. M1: 상태 머신과 테스트→preset/settings→Native timer/notifications/restore→Web UI→E2E/실기기.
+3. 기존 스크립트를 확인하고 typecheck, lint, unit, integration, build를 실행. 신규 repo는 root에 `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build:web` 스크립트를 정의(실제 구현과 맞춤). SQL smoke: `python3 tests/verify_p0_sql.py`. fake clock; deadline 경합, 중복, rollback, OFF 모드 및 last rest, background restore 검증. 타이머/Bridge 계약 변경마다 관련 테스트 추가.
+4. 완료 보고는 구현 파일, 기능 ID, 실행한 명령/실제 결과, 남은 항목, OS 제한 및 미검증을 구분. 테스트 실패를 숨기지 않는다. 실제 작동하지 않는 버튼/가짜 저장/목업/미실행 테스트를 완료 처리 금지. 실제 iOS/Android 검증 전 출시 준비 완료 주장 금지.
+
+## v3.12 미니 타이머
+- M1에 TM-014/TIMER-03 Native Root mini 구현·검증 추가. 동일 TimerService/Clock/SQLite, 별도 timer/DB/Bridge tick 금지. mini/full 동일 명령과 상태, 앱 외부는 기존 알림/복구만. P1/P2 Native 시간 설정 및 TIMER-09는 후속 승인 전 구현 금지.
+
+## 기존 데이터 보존 및 M0 검증
+- `apps/mobile/src/database/migrations/001_initial_p0.sql`은 신규 DB 전용이다. 기존 스키마가 발견되면 데이터를 보존하는 마이그레이션 계획을 먼저 작성한다.
+- M0-04: Git과 POSIX 셸이 있는 환경에서 `pnpm test:ci`를 실행한다. 임시 로컬 Git 저장소에 푸시할 때마다 수신 훅이 새 디렉터리에 해당 커밋을 풀고 잠금 설치와 공통 검사를 실행한다. 정상 커밋 통과, test/m0-04 브랜치의 의도적 TS2322 실패, revert 후 원본과 동일한 트리의 재통과까지 확인한다. 종료 시 임시 저장소는 정리된다. 원본 작업 트리와 외부 Git 서버에는 커밋하거나 푸시하지 않는다. GitHub Actions 자체의 실행은 별도로 확인한다.
+- TC-M0-05-01은 네트워크에 연결된 신규 시험 환경에 각각 개발 빌드를 설치한 뒤 Metro를 유지하고 앱 프로세스를 완전히 종료한 상태에서 아이콘으로 실행한다. 첫 화면과 모듈 로딩 오류 유무를 OS별로 기록한다.

@@ -1,0 +1,70 @@
+.DS_Store
+node_modules/
+.tools/
+.expo/
+dist/
+.env*
+!.env.example
+*.sqlite*
+*.db
+*.keystore
+*.p12
+__pycache__/
+
+# IDE
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# OS
+Thumbs.db
+.AppleDouble
+
+# Package manager
+.pnpm-store/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# TypeScript / ESLint
+*.tsbuildinfo
+.eslintcache
+
+# Vite / Test
+.vite/
+coverage/
+.nyc_output/
+
+# Expo / React Native
+.expo-shared/
+expo-env.d.ts
+.metro-health-check*
+web-build/
+
+# Mobile build artifacts
+*.apk
+*.aab
+*.ipa
+*.xcarchive
+*.dSYM
+
+# Certificates / Secrets
+*.jks
+*.p8
+*.pem
+*.key
+*.mobileprovision
+credentials.json
+
+# SQLite temporary files
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Project archive
+/CODEX_P0_v3_12.zip

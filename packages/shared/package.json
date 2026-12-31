@@ -1,0 +1,9 @@
+{
+  "name": "@fitness/shared",
+  "private": true,
+  "dependencies": {
+    "zod": "^4.0.0"
+  },
+  "type": "module",
+  "exports": "./src/index.ts"
+}

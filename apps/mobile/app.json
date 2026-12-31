@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Fitness Helper",
+    "slug": "fitness-helper",
+    "scheme": "local.fitnesshelper.mobile",
+    "platforms": ["ios", "android"],
+    "ios": { "bundleIdentifier": "local.fitnesshelper.mobile" },
+    "android": { "package": "local.fitnesshelper.mobile" },
+    "plugins": ["expo-router", "expo-sqlite"]
+  }
+}
