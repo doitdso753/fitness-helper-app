@@ -31,6 +31,13 @@
 - 외부 의존성은 필요성/라이선스/호환성을 확인, secret/사용자 데이터/서명키를 커밋하지 않는다. 환경값 예제는 비밀 없는 `.env.example`. 디버그 로그에서 전체 데이터/민감값 출력 금지.
 - 기존 사용자 변경 보존, destructive git/reset 금지. 코드와 관련 문서/테스트를 함께 수정. 명세 변경은 사용자 승인 및 ADR 기록. 임의로 버전 번호를 올리거나 요구를 확대하지 않는다.
 
+### 주석 작성 규칙
+
+- 주요 기능에서 코드만으로 의도를 파악하기 어려운 부분은 해당 코드 바로 위에 한국어 명사형 주석을 작성한다. 문장은 `검증`, `차단`, `복구`, `갱신` 등으로 간결하게 끝낸다.
+- 예외 처리, 상태 전이, 플랫폼별 제약 등에서 해당 처리가 필요한 이유와 적용 조건을 설명한다. 함수명이나 코드 동작을 그대로 반복하는 주석은 생략한다.
+- 코드 변경 시 관련 주석도 함께 갱신한다. API 이름과 도구 지시문은 원래 표기를 유지한다.
+- 예시: `// 개발 서버 연결 실패 시 오프라인에서도 사용할 수 있도록 내장 홈으로 전환`
+
 ## Work and verification
 1. repo 조사, 현재 milestone 및 충돌/누락 파악. 작은 구현 계획과 검증 기준 작성.
 2. M0: workspace, TypeScript/lint/test scripts, bundled web + offline/fallback, Bridge handshake, SQLite migration, CI. M1: 상태 머신과 테스트→preset/settings→Native timer/notifications/restore→Web UI→E2E/실기기.
