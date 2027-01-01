@@ -1,6 +1,6 @@
 # Fitness Helper 개발 환경 설정
 
-[README 빠른 시작](../README.md#빠른-시작) · [환경 검증 기준](../TEST_CASES.md#m0-01)
+[README 빠른 시작](../README.md#빠른-시작) · [환경 검증 기준](../TEST_CASES.md#m0-01) · [내장 WebView 검증](../TEST_CASES.md#m0-09) · [Expo SQLite 검증](../TEST_CASES.md#m0-12-run)
 
 macOS의 zsh에서 저장소 루트를 기준으로 진행합니다. 1~2단계는 공통이며, 이후에는 개발 대상에 맞는 단계만 진행하세요.
 
@@ -117,13 +117,3 @@ Java 버전이 출력되고 에뮬레이터 상태가 `device`로 표시되면 �
 ```bash
 pnpm --filter @fitness/mobile run android
 ```
-
-## 6. 내장 WebView 홈
-
-루트에서 `pnpm bundle:web`을 실행하면 Vite가 생성한 상대 경로의 JS와 CSS를 HTML에 넣어 `apps/mobile/web-build/home.embedded.json`을 만듭니다. Metro가 설정을 읽을 때도 자동 생성하므로 생성 파일은 커밋하지 않습니다. 단일 JS·CSS 구조를 바꾸면 패키징 검사와 테스트도 함께 수정하세요.
-
-WebView는 HTML을 메모리에서 엽니다. `https://fitness-helper.invalid/`는 문서의 기준 주소입니다. 기본 경로와 `#/`만 허용하며 CSP가 번들의 해시와 일치하는 스크립트와 스타일만 허용합니다. 외부 연결과 iframe을 차단하며 Bridge 수신기는 M0-10에서 연결합니다.
-
-[개발 서버 선택 방법](../README.md#웹-실행)에 따라 개발 빌드에서 Vite 연결을 선택할 수 있습니다. 연결 오류가 나면 내장 홈으로 전환합니다. 내장 문서를 열지 못하면 네이티브 오류 화면에서 다시 시도할 수 있습니다.
-
-Android에서는 `apps/mobile/patches/react-native-webview.patch`를 pnpm 설치 시 적용합니다. WebView 14.0.1은 JS 탐색 판단이 지연되면 이동을 허용합니다. 패치는 내장 HTML에 한해 네트워크 로드를 끄고 WebViewClient에서 문서 이동을 거부하며 Chromium의 빈 초기 문서 이력 이벤트를 제외합니다. 패치 변경 후에는 Android 앱을 다시 빌드하세요. 의존성을 업데이트할 때는 패치 적용 여부와 TC-M0-09-01을 재확인하세요.
