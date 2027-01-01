@@ -4,19 +4,23 @@
 
 ## 1. 상태와 불변식
 
+P0에서는 extended_ms=0을 유지한다. 후속 WK-013은 Native 시계로 만료 전이를 먼저 처리하고 ACTIVE REST에서 now < deadline인 경우에만 연장한다. 만료된 구간 재개와 연장용 구간 추가는 금지한다.
+
 - 준비 화면은 메모리 draft이며 세션을 아직 저장하지 않는다. START_SESSION 성공 시 최초 활성 세션과 구간을 동시에 생성한다.
-- `status`: ACTIVE, PAUSED, COMPLETED, DISCARDED. `phase`: WORK, REST, READY(휴식 없이 다음 세트 대기), REST_TARGET_REACHED(휴식 00:00 대기), READY_TO_FINISH. PAUSED는 기존 WORK/REST phase를 보존한다. 문서 간 WAITING_NEXT_SET는 READY/REST_TARGET_REACHED의 UI 명칭이다.
+- `status`: ACTIVE, PAUSED, COMPLETED, DISCARDED. `phase`: PREP, WORK, REST, READY(휴식 없이 다음 세트 대기), REST_TARGET_REACHED(휴식 00:00 대기), READY_TO_FINISH. PAUSED는 기존 PREP/WORK/REST phase를 보존한다. 문서 간 WAITING_NEXT_SET는 READY/REST_TARGET_REACHED의 UI 명칭이다.
 - 활성은 ACTIVE 또는 PAUSED(대기 포함)이며 최대 1개. 종료는 COMPLETED(명시적 종료 확인; 조기 종료 포함), DISCARDED(사용자 명시 폐기/데이터 삭제 정책). 세션 종료 후 동일 세션 재개 불가.
 - 운동 OFF: REST 단 한 구간, currentSet/targetCount=null, finalRestEnabled=false, confirmedCount=elapsedCount=0. 세트 명령과 조회 거부. 운동 ON: 1≤currentSet≤targetCount≤100. 수동 완료(confirmedCount)와 자동 경과(elapsedCount) 별도. 현재 세트 번호는 시작한 세트 번호이며 카운트다운 만료만으로 다음 번호 증가 금지.
 - 운동 및 휴식 활성화 시 정수 초 1~86400(제안 범위), 저장 단위 ms. 비활성 시간 null. 양쪽 OFF 불가. 세트 수 기본 4, 마지막 휴식 기본 ON(둘 다 ON인 경우만). 빠른 시작 OFF/REST 90초. 종료 준비는 00:00, 별도의 자동 세션 종료 없음.
 - 유효 휴식: 운동 ON이면 restEnabled && (currentSet < targetCount || finalRestEnabled). 운동 OFF에는 이 계산 사용 금지. 모든 설정은 시작 스냅샷에서 읽는다.
-- deadline은 ACTIVE WORK/REST에만 존재, PAUSED에는 remainingMs>0, 대기/종료에는 둘 다 null. currentIntervalId는 실행/정지 구간에서만 존재. WAIT 상태에서 시간 흐름은 자동 구간 시작을 일으키지 않는다.
+- deadline은 ACTIVE PREP/WORK/REST에만 존재, PAUSED에는 remainingMs>0, 대기/종료에는 둘 다 null. currentIntervalId는 실행/정지 구간에서만 존재. WAIT 상태에서 시간 흐름은 자동 구간 시작을 일으키지 않는다.
 
 ## 2. 상태 흐름
 
 ```mermaid
 stateDiagram-v2
- [*] --> WORK: START_SESSION / 운동 ON
+ [*] --> WORK: START_SESSION / 운동 ON, 대기 OFF
+ [*] --> PREP: START_SESSION / 대기 ON
+ PREP --> WORK: PREP_DEADLINE
  [*] --> REST: START_SESSION / 운동 OFF
  WORK --> REST: COMPLETE_SET 또는 WORK_DEADLINE / 유효 휴식
  WORK --> READY: 완료 또는 만료 / 비마지막, 휴식 없음
@@ -29,18 +33,19 @@ stateDiagram-v2
  READY_TO_FINISH --> [*]: FINISH
 ```
 
-PAUSE/RESUME은 WORK/REST의 status만 바꾼다. 아래 표가 그림보다 우선한다.
+그림의 START_SET 목적지는 EVERY_SET일 때 PREP다. FIRST_ONLY는 START_SESSION에만 적용한다. PAUSE/RESUME은 PREP/WORK/REST의 status만 바꾼다. 아래 표가 그림보다 우선한다.
 
 | 현재 상태 | 이벤트 | 조건 | 원자적 결과 |
 |---|---|---|---|
-| 미실행 draft | START_SESSION | 유효 config, 활성 없음 | snapshot + ACTIVE + WORK 또는 REST + 최초 interval + 예약 의도; 운동 ON currentSet=1, OFF null |
+| 미실행 draft | START_SESSION | 유효 config, 활성 없음 | snapshot + ACTIVE + PREP 또는 WORK 또는 REST + 최초 interval + 예약 의도; 운동 ON currentSet=1, OFF null |
+| ACTIVE PREP | PREP_DEADLINE | now≥deadline | PREP ELAPSED, 같은 세트 WORK 시작, 횟수 불변, 원래 deadline 기준으로 복구 |
 | ACTIVE WORK | COMPLETE_SET | 현재 interval 일치, deadline 이전 | WORK CONFIRMED, confirmedCount+1, 아래 분기 |
 | ACTIVE WORK | WORK_DEADLINE | now≥deadline | WORK ELAPSED, elapsedCount+1, 아래 분기 |
 | ACTIVE REST | REST_DEADLINE | now≥deadline | REST ELAPSED, 비마지막 REST_TARGET_REACHED, 그 외 READY_TO_FINISH |
-| ACTIVE REST | START_SET | 운동 ON, 비마지막 | REST SKIPPED, currentSet+1, 새 WORK 시작 (원자적) |
-| ACTIVE READY/REST_TARGET_REACHED | START_SET | 운동 ON, 비마지막 | currentSet+1, 새 WORK 시작 |
-| ACTIVE WORK/REST | PAUSE | deadline 이전 | elapsed checkpoint, remainingMs 저장, PAUSED, 현재 및 예상 후속 알림 취소 |
-| PAUSED WORK/REST | RESUME | remainingMs>0 | ACTIVE, deadline=now+remainingMs, 예약 재조정 |
+| ACTIVE REST | START_SET | 운동 ON, 비마지막 | REST SKIPPED, currentSet+1, EVERY_SET이면 PREP, 아니면 WORK 시작 (원자적) |
+| ACTIVE READY/REST_TARGET_REACHED | START_SET | 운동 ON, 비마지막 | currentSet+1, EVERY_SET이면 PREP, 아니면 WORK 시작 |
+| ACTIVE PREP/WORK/REST | PAUSE | deadline 이전 | elapsed checkpoint, remainingMs 저장, PAUSED, 현재 및 예상 후속 알림 취소 |
+| PAUSED PREP/WORK/REST | RESUME | remainingMs>0 | ACTIVE, deadline=now+remainingMs, 예약 재조정 |
 | ACTIVE REST/READY/READY_TO_FINISH | UNDO_SET | 아래 undo 조건 충족 | 마지막 수동 완료 무효화 및 WORK 복원 |
 | ACTIVE/PAUSED 전체 | FINISH | 사용자 확인 | 열린 interval CANCELLED, COMPLETED, 종료시각 저장, 모든 예약 취소 |
 | 활성/종료 | RESTORE | 앱 시작/복귀 | 시계 및 DB 일관성 확인, 만료 catch-up, 예약 대조, 저장된 상태 반환 |
@@ -96,4 +101,4 @@ Clock 인터페이스는 nowWallMs(), nowMonotonicMs(), continuityToken()을 제
 구현 세부 결정(사용자 요구 추가 아님): 1~86400초 상한, 만료 우선, undo 허용 범위, 확인창 계속 진행, clock 이상 2초 기준, 명령 영수증/outbox 구체화. 플랫폼 검증에서 변경이 필요하면 명세/ADR을 함께 수정한다.
 
 ## 8. TM-014 Native Root 미니 타이머
-TIMER-03은 동일 sessionId/revision의 projection으로 신규 phase/event/DB/OS job을 만들지 않는다. 전체 화면이 숨겨져 있고 ACTIVE/PAUSED일 때만 표시(대기·종료 준비 포함). WORK/REST에서 PAUSE, PAUSED에서 RESUME만 허용; 그 외 복귀만. 기존 commandId/version/intervalId guard와 복구 우선 적용. 화면 전환·WebView reload는 상태 전이 없음. 종료/폐기 후 숨김. AppState active 복귀 시 RESTORE 완료 후 표시; 외부 overlay/Live Activities/foreground-service 상시 표시는 제외. fake clock + 실제 양 OS에서 mini/full 일치, reload/오류, pause/resume, 00:00 대기, 종료, 중복 명령 및 백그라운드 복귀 검증.
+TIMER-03은 동일 sessionId/revision의 projection으로 신규 phase/event/DB/OS job을 만들지 않는다. 전체 화면이 숨겨져 있고 ACTIVE/PAUSED일 때만 표시(대기·종료 준비 포함). PREP/WORK/REST에서 PAUSE, PAUSED에서 RESUME만 허용; 그 외 복귀만. 기존 commandId/version/intervalId guard와 복구 우선 적용. 화면 전환·WebView reload는 상태 전이 없음. 종료/폐기 후 숨김. AppState active 복귀 시 RESTORE 완료 후 표시; 외부 overlay/Live Activities/foreground-service 상시 표시는 제외. fake clock + 실제 양 OS에서 mini/full 일치, reload/오류, pause/resume, 00:00 대기, 종료, 중복 명령 및 백그라운드 복귀 검증.

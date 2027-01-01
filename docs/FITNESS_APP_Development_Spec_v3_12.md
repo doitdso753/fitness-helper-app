@@ -150,7 +150,7 @@ P3는 AI 없이 로컬 규칙 기반으로 구현한다. P1 최근 운동/이전
 | TP-006 | TIMER-05/06 | SQLite 저장 성공 후에만 목록 갱신, 실패 시 입력 유지·재시도. 앱 재시작/비행기 모드에서도 목록·순서 유지. 삭제 후 빈 목록에서도 빠른 시작 가능. |
 
 - 초기 제안: 기본 빠른 시작(운동 OFF, 휴식 90초, 세트 없음, 마지막 휴식 비활성)은 앱 설정으로 유지하고 사용자 프리셋 목록에는 강제 삽입하지 않는다. 예시: 웨이트 휴식 90초/1회, 짧은 휴식 60초/1회, 인터벌 40초/20초/3세트, 플랭크 운동 60초/휴식 OFF/3세트. 예시 데이터는 자동 등록하지 않는다.
-- `timer_presets`: id(UUID TEXT), name, work_mode, work_duration_ms(nullable), rest_enabled, rest_duration_ms(nullable), final_rest_enabled(INTEGER NOT NULL CHECK(final_rest_enabled IN (0,1)); 운동·휴식 모두 ON일 때 신규 UI 기본 1, 하나라도 OFF이면 0), target_count(INTEGER NULL; 운동 ON이면 정수 1~100 필수, 운동 OFF이면 NULL), notification_settings_json(검증된 설정), sort_order, created_at, updated_at, deleted_at. 비활성 모드의 duration은 NULL. 변경 시 updated_at 갱신; 삭제는 soft delete; 순서 변경은 트랜잭션. 마이그레이션으로 기존 설정과 세션을 보존한다.
+- `timer_presets`: id INTEGER PRIMARY KEY, uuid TEXT NOT NULL UNIQUE, name, work_mode, work_duration_ms(nullable), rest_enabled, rest_duration_ms(nullable), final_rest_enabled(INTEGER NOT NULL CHECK(final_rest_enabled IN (0,1)); 운동·휴식 모두 ON일 때 신규 UI 기본 1, 하나라도 OFF이면 0), target_count(INTEGER NULL; 운동 ON이면 정수 1~100 필수, 운동 OFF이면 NULL), notification_settings_json(검증된 설정), sort_order(활성 목록에서 1부터 시작하는 연속 정수), created_at, updated_at, deleted_at. 비활성 모드의 duration은 NULL. 변경 시 updated_at 갱신; 삭제는 soft delete; 순서 변경은 트랜잭션. 마이그레이션으로 기존 설정과 세션을 보존한다.
 - `timer_sessions`: preset_id nullable FK(soft delete), preset_name_snapshot nullable, 기존 settings snapshot에 실행 당시 모든 설정 저장. 빠른 시작은 preset_id NULL. 실행 스냅샷은 원본 프리셋 수정/삭제와 독립적이다.
 - Mobile: `services/timer/timer-preset.service.ts`, `database/repositories/timer-preset.repository.ts`, Bridge handler. Web: `pages/timers`, `services/timer-preset.service.ts`, `hooks/useTimerPresets.ts`. 공유 DTO/Zod schema는 `packages/shared`. Web 캐시 변경 이벤트/복귀 시 갱신. 임의 SQL 금지. `TIMER_OPEN`은 선택적 presetId를 받고, 시작 시 검증된 스냅샷을 저장한다. Native 빠른 시작은 WebView 실패에도 사용 가능.
 - P2 루틴은 P0 프리셋을 선택해 설정값을 복사할 수 있으나 루틴 실행 시 계획 스냅샷 원칙 유지. P0에는 루틴/운동 이력 UI나 테이블을 추가하지 않는다.
@@ -166,7 +166,7 @@ P0는 운동 ON일 때만 세트 수를 지정한다. 목표 세트 수는 정�
 - AC: 운동 OFF에서 세트 필드와 조회/다음 시작 UI 없음, 휴식 1회 종료; 운동 ON의 1/4/100세트 및 유효하지 않은 목표 수 차단; 전환 시 정규화 및 복구 검증.
 
 ## 운동/루틴 전용 추가 휴식 및 세트별 설정 (P1/P2)
-- WK-013 (P1): 실제 자유 운동 및 P2 루틴 실행 중 REST 또는 REST_TARGET_REACHED에서만 +30초 더 쉬기 제공(유한 마지막 세트의 종료 준비 제외). 남은 24초→54초, 만료 후→30초. 현재 휴식 deadline만 수정하고 예약 재조정, 다음 기본값/원본 루틴/완료 횟수 불변. 연타·만료 경쟁은 commandId/revision 검증 및 트랜잭션으로 처리. 단독 타이머 및 일시정지 중에는 거부.
+- WK-013 (P1): 실제 자유 운동 및 P2 루틴 실행 중 만료 전 ACTIVE REST에서만 +30초 더 쉬기 제공(유한 마지막 세트의 종료 준비 제외). 남은 24초→54초, 만료 시각부터 연장 불가. 현재 휴식의 extended_ms와 deadline을 함께 갱신하고 예약 재조정, 다음 기본값/원본 루틴/완료 횟수 불변. 연타·만료 경쟁은 commandId/revision 검증 및 트랜잭션으로 처리. 단독 타이머 및 일시정지 중에는 거부.
 - WK-014 (P1): 운동별 계획의 각 세트에 운동 카운트다운 ON/OFF 및 시간, 휴식 ON/OFF 및 시간을 지정. 공통값을 기본으로 복사하고 필요한 세트만 변경. 실제 중량·횟수와 계획 구분. 기존 운동 기록 세트 편집 규칙 유지; 진행 중 변경은 미시작 세트에 한정하며 현재 타이머 구간/완료 기록 보존.
 - RT-006 (P2): 루틴 생성/편집의 Native 시간 설정 시트(TIMER-09)에서 운동별·세트별 시간 계획 초안을 편집하고 WebView 루틴 폼에서 최종 저장; 실행 시 복사. 루틴 운동은 WK-013/014 재사용. 실행 중 연장은 현재 세션에만 적용하고 원본 변경은 명시 확인. 운동 만료 시 휴식 자동 전환 유지.
 - DB: P1 session_planned_sets에 work_mode, work_duration_ms, rest_enabled, rest_duration_ms 및 시간 스냅샷을 추가; timer_intervals에 실제 연장 이벤트/시간을 P1 migration으로 추가. P2 routine_planned_sets에 동일 계획 필드 추가. 기존 감사 컬럼 정책 유지. P0 프리셋과 운동/루틴 계획은 별도 관리.
@@ -177,7 +177,7 @@ P0는 운동 ON일 때만 세트 수를 지정한다. 목표 세트 수는 정�
 - 운동 ON 세트의 유효 휴식 = rest_enabled && (현재 세트 < target_count || final_rest_enabled). 운동 OFF는 독립적인 휴식 1회이므로 이 계산을 적용하지 않는다.
 - 마지막 휴식 OFF 또는 휴식 자체 OFF: 마지막 운동 완료/만료 직후 READY_TO_FINISH; 유효 휴식 ON: 자동 휴식 후 READY_TO_FINISH. 생략한 구간의 알림 생성 금지.
 - 비마지막 다음 세트는 사용자 START_SET으로만 시작. 휴식 도중 다음 세트 시작은 현재 휴식 건너뛰기+명시적 시작을 하나의 명령으로 처리한다. 마지막에는 다음 세트 버튼 없음.
-- 설정 시간 합계: 운동 ON이면 work_duration_ms × N + (휴식 ON이면 rest_duration_ms × (N-1+final_rest_enabled), 아니면 0); 운동 OFF이면 rest_duration_ms. 수동 대기/정지 시간은 합계에서 제외한다.
+- 설정 시간 합계: 운동 ON이면 대기 합계 + work_duration_ms × N + (휴식 ON이면 rest_duration_ms × (N-1+final_rest_enabled), 아니면 0); 운동 OFF이면 rest_duration_ms. 수동 대기/정지 시간은 합계에서 제외한다.
 - DB/Bridge: final_rest_enabled/finalRestEnabled 및 조건부 target_count/targetCount를 PRESET_CREATE/UPDATE, SETTINGS_UPDATE, START_SESSION 및 스냅샷에서 검증. auto_repeat/autoRepeat는 제거 유지.
 - 실제 수행할 구간만 알림 예약. 만료와 수동 완료 경쟁은 구간 ID/revision/command ID로 중복 방지. 복구에서 다음 세트 자동 시작 금지.
 - AC: 운동 ON 1/3/100세트 × 휴식 ON/OFF × 유효 마지막 휴식 ON/OFF, 운동 OFF 휴식 1회, 목록 복사·스냅샷·정지·복구. 예시 45초/90초/3세트: 마지막 ON 6:45, OFF 5:15.
@@ -228,7 +228,7 @@ P0는 운동 ON일 때만 세트 수를 지정한다. 목표 세트 수는 정�
 - **HIS-001/002 · P1**: 월간 캘린더·날짜별 세션·종목/기간 검색·상세 조회, 단독 타이머 수치 공백 숨김
 - **HIS-003 · P1**: 수동 과거 기록·수정·소프트 삭제, 출처 manual; 미측정 시간 NULL; 통계 재계산
 - **HIS-004 · P3**: 최고 중량·볼륨(중량×횟수 합)·PR·운동 횟수; 동일 운동/기구/중량 기준 비교
-- **SET-001/002**: 기본 설정 영구 저장, 전체 데이터 삭제는 명시적 확인·알림 취소; 앱 삭제 시 손실 안내
+- **SET-001/002**: 기본 설정 영구 저장, 전체 데이터 초기화는 명시적 확인·알림 취소 후 모든 P0 행을 deleted_at으로 논리 삭제하고 기본 설정 생성, 기기 내 보존 안내; 앱 삭제 시 손실 안내
 - **AC · 검증**: 동일 날짜 복수 기록, 시간대 변경, 삭제·수정 이력 반영(P3 통계 반영); 예정/무효/삭제 세트 제외
 
 > P3: 추정 1RM, 부위별 본세트, 주월 리포트. P1: JSON 백업/복원 및 CSV. P0: 타이머 설정·활성 상태 복구와 저장 실패 대응만 필수.
@@ -270,7 +270,7 @@ P0는 timer_sessions(활성/종료 상태, 설정 스냅샷, 완료 횟수), tim
 ## SQLite 공통 컬럼 및 무결성
 영속 업무 테이블은 감사 컬럼과 소프트 삭제 규칙을 적용한다.
 
-- **공통 필드**: id TEXT(UUID), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT NULL
+- **공통 필드**: id INTEGER PRIMARY KEY, uuid TEXT NOT NULL UNIQUE(session_events, notification_jobs 제외), created_at TEXT NOT NULL, updated_at TEXT NOT NULL(session_events 제외), deleted_at TEXT NULL
 - **시간 규격**: 감사·업무 시각 UTC ISO 8601 고정 형식; 타이머 clock/deadline epoch ms 및 duration ms는 별도
 - **CRUD 정책**: 조회 deleted_at IS NULL; 수정/삭제/복구 시 updated_at 갱신; 과거 기록 참조 보존
 - **제약·인덱스**: FK ON, WAL(지원 시), migration user_version; 활성 세션 1개, command_id/구간 중복 방지, 날짜·FK 인덱스
@@ -525,3 +525,7 @@ version, requestId, type, payload를 검증. mutation에 commandId 및 필요 �
 ## v3.12 변경 요약
 - P0 TM-014/TIMER-03 추가, P1/P2 타이머 UI Native 통합 및 P2 TIMER-09 시트 추가. 다른 화면의 Native 전환은 미승인으로 보류. DB 및 P0 Bridge wire contract 변경 없음.
 - 기본 설계 결정: mini는 앱 내부 전용, 일시정지/재개/복귀만, 외부 OS 실시간 UI 미포함. 실제 앱/실기기 미검증.
+
+## P0 운동 전 대기 추가 결정 (TM-012, TM-014, TP-002)
+
+[운동 전 대기 결정 기록](DATABASE.md#001-운동-전-대기)을 기존 즉시 운동 시작 규칙에 우선 적용한다. 운동 ON에서만 대기 시간을 설정한다. 대기 합계는 꺼짐 0, 가장 처음 한 번만 설정 시간 1회, 운동 세트마다 시작 전 설정 시간 × N이다. 수동으로 세트를 시작하면 해당 대기 후 같은 세트 운동이 자동 시작된다. 휴식 전용에는 적용하지 않는다.
