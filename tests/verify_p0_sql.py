@@ -25,29 +25,74 @@ class P0SchemaTest(unittest.TestCase):
     def tearDown(self): self.db.close()
 
     def insert(self, table, data):
-        row = dict(id=uid(), created_at=NOW, updated_at=NOW)
+        row = dict(created_at=NOW, updated_at=NOW)
+        if table not in ('session_events', 'notification_jobs'):
+            row['uuid'] = uid()
         if table == 'session_events': row.pop('updated_at')
         row.update(data)
-        self.db.execute(f"INSERT INTO {table} ({','.join(row)}) VALUES ({','.join('?' for _ in row)})", tuple(row.values()))
-        return row['id']
+        cursor = self.db.execute(f"INSERT INTO {table} ({','.join(row)}) VALUES ({','.join('?' for _ in row)})", tuple(row.values()))
+        return cursor.lastrowid
 
     def preset(self, **kwargs):
-        values = dict(BASE, name='휴식', sort_order=0)
+        count = self.db.execute('SELECT count(*) FROM timer_presets WHERE deleted_at IS NULL').fetchone()[0]
+        values = dict(BASE, name='휴식', sort_order=count + 1)
         values.update(kwargs)
         return self.insert('timer_presets', values)
 
     def session(self, config=BASE, **kwargs):
-        sid, iid = uid(), uid()
         is_work = config['work_mode']=='COUNTDOWN'
         phase = 'WORK' if is_work else 'REST'
-        values = dict(config, id=sid, status='ACTIVE', phase=phase,
-            current_set=1 if is_work else None, current_interval_id=iid, started_at=NOW,
+        values = dict(config, status='ACTIVE', phase=phase,
+            current_set=1 if is_work else None, current_interval_id=0, started_at=NOW,
             deadline_ms=90000, clock_wall_ms=0)
         values.update(kwargs)
-        self.insert('timer_sessions', values)
-        self.insert('timer_intervals', dict(id=iid, session_id=sid, phase=phase,
+        sid = self.insert('timer_sessions', values)
+        iid = self.insert('timer_intervals', dict(session_id=sid, phase=phase,
             set_no=1 if is_work else None, attempt=1, status='RUNNING', planned_ms=config['work_duration_ms'] if is_work else config['rest_duration_ms'], started_at=NOW))
+        self.db.execute('UPDATE timer_sessions SET current_interval_id=? WHERE id=?', (iid, sid))
         return sid,iid
+
+    def test_audit_columns(self):
+        # 이벤트 본문은 변경하지 않고 전체 초기화 시 삭제 시각만 기록
+        created = {'created_at': ('TEXT', 1)}
+        mutable = {**created, 'updated_at': ('TEXT', 1)}
+        soft_delete = {**mutable, 'deleted_at': ('TEXT', 0)}
+        for table, expected in {
+            'app_settings': soft_delete,
+            'timer_presets': soft_delete,
+            'timer_sessions': soft_delete,
+            'timer_intervals': soft_delete,
+            'session_events': {**created, 'deleted_at': ('TEXT', 0)},
+            'notification_jobs': soft_delete,
+        }.items():
+            with self.subTest(table=table):
+                columns = self.db.execute('SELECT name, type, "notnull" FROM pragma_table_info(?)', (table,))
+                actual = {name: (kind, required) for name, kind, required in columns if name in soft_delete}
+                self.assertEqual(actual, expected)
+
+    def test_soft_reset(self):
+        pid = self.preset()
+        sid, iid = self.session(preset_id=pid)
+        self.insert('session_events', dict(session_id=sid, interval_id=iid, command_id=uid(),
+            command_type='START_SESSION', payload_hash='0'*64, effective_at_ms=0, payload_json='{}', result_json='{}'))
+        self.insert('notification_jobs', dict(session_id=sid, logical_key='end', generation=0,
+            kind='REST_END', fire_at_ms=90000, desired='CANCEL', state='CANCELLED'))
+        self.db.execute("UPDATE timer_intervals SET status='CANCELLED',ended_at=?", (NOW,))
+        self.db.execute("UPDATE timer_sessions SET status='DISCARDED',completed_at=?,current_interval_id=NULL,deadline_ms=NULL", (NOW,))
+        self.db.commit()
+        tables = ('session_events','notification_jobs','timer_intervals','timer_sessions','timer_presets','app_settings')
+        for table in tables:
+            with self.assertRaisesRegex(sqlite3.IntegrityError, 'DB_SOFT_DELETE_REQUIRED'):
+                self.db.execute(f'DELETE FROM {table}')
+            update = 'deleted_at=?' if table == 'session_events' else 'deleted_at=?1,updated_at=?1'
+            self.db.execute(f'UPDATE {table} SET {update} WHERE deleted_at IS NULL', (NOW,))
+            self.assertEqual(self.db.execute(f'SELECT count(*),count(deleted_at) FROM {table}').fetchone(), (1,1))
+        self.insert('app_settings', BASE)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.insert('app_settings', BASE)
+        self.db.commit()
+        self.assertEqual(self.db.execute('SELECT count(*) FROM app_settings WHERE deleted_at IS NULL').fetchone()[0], 1)
+        self.assertEqual(self.db.execute('PRAGMA foreign_key_check').fetchall(), [])
 
     def test_schema_and_seed(self):
         self.assertEqual(self.db.execute('PRAGMA user_version').fetchone()[0],1)
@@ -56,6 +101,35 @@ class P0SchemaTest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0],6)
         self.assertEqual(self.db.execute('PRAGMA integrity_check').fetchone()[0],'ok')
         self.assertEqual(self.db.execute('PRAGMA foreign_key_check').fetchall(),[])
+
+    def test_integer_keys_and_unique_uuid(self):
+        for (table,) in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+            columns = {name: (kind, required, pk) for _, name, kind, required, _, pk
+                       in self.db.execute('SELECT * FROM pragma_table_info(?)', (table,))}
+            self.assertEqual(columns['id'], ('INTEGER', 0, 1))
+            if table in ('app_settings', 'timer_presets', 'timer_sessions', 'timer_intervals'):
+                self.assertEqual(columns['uuid'], ('TEXT', 1, 0))
+            else:
+                self.assertNotIn('uuid', columns)
+            for fk, in self.db.execute('SELECT "from" FROM pragma_foreign_key_list(?)', (table,)):
+                self.assertEqual(columns[fk][0], 'INTEGER')
+        key = uid()
+        pid = self.preset(uuid=key)
+        self.assertIsInstance(pid, int)
+        self.db.execute('UPDATE timer_presets SET deleted_at=? WHERE id=?', (NOW, pid))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.preset(uuid=key)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.preset(uuid=None)
+
+    def test_preset_order_starts_at_one(self):
+        for invalid in (-1, 0, 1.5):
+            with self.subTest(order=invalid), self.assertRaises(sqlite3.IntegrityError):
+                self.preset(sort_order=invalid)
+        self.preset(sort_order=2)
+        self.preset(sort_order=1)
+        rows = self.db.execute('SELECT sort_order FROM timer_presets ORDER BY sort_order, id')
+        self.assertEqual(rows.fetchall(), [(1,), (2,)])
 
     def test_valid_presets(self):
         self.preset()
@@ -84,16 +158,47 @@ class P0SchemaTest(unittest.TestCase):
 
     def test_deferred_fk_rollback(self):
         with self.assertRaises(sqlite3.IntegrityError):
-            self.insert('timer_sessions',dict(BASE,status='ACTIVE',phase='REST',current_set=None,current_interval_id=uid(),started_at=NOW,deadline_ms=90000,clock_wall_ms=0))
+            self.insert('timer_sessions',dict(BASE,status='ACTIVE',phase='REST',current_set=None,current_interval_id=999,started_at=NOW,deadline_ms=90000,clock_wall_ms=0))
             self.db.commit()
         self.db.rollback()
         self.assertEqual(self.db.execute('SELECT count(*) FROM timer_sessions').fetchone()[0],0)
 
+    def test_rest_extension(self):
+        _, iid = self.session()
+        def extend(value):
+            self.db.execute('UPDATE timer_intervals SET extended_ms=? WHERE id=?', (value, iid))
+        def elapsed(value):
+            self.db.execute('UPDATE timer_intervals SET elapsed_ms=? WHERE id=?', (value, iid))
+        self.assertEqual(self.db.execute('SELECT extended_ms FROM timer_intervals').fetchone(), (0,))
+        for value in (-1000, 1500, 1000.5, None):
+            with self.subTest(value=value), self.assertRaises(sqlite3.IntegrityError):
+                extend(value)
+        extend(30000)
+        elapsed(100000)
+        extend(60000)
+        with self.assertRaises(sqlite3.IntegrityError):
+            elapsed(150001)
+        elapsed(150000)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, 'DB_INVALID_REST_EXTENSION'):
+            extend(90000)
+        self.db.execute("UPDATE timer_intervals SET status='ELAPSED', ended_at=?", (NOW,))
+        with self.assertRaisesRegex(sqlite3.IntegrityError, 'DB_INVALID_REST_EXTENSION'):
+            extend(90000)
+        self.assertEqual(self.db.execute('SELECT planned_ms,extended_ms,elapsed_ms FROM timer_intervals').fetchone(),
+                         (90000, 60000, 150000))
+
+    def test_extension_requires_running_rest(self):
+        self.session(WORK)
+        for phase, status in [('WORK','RUNNING'), ('PREP','RUNNING'), ('REST','PAUSED')]:
+            self.db.execute('UPDATE timer_intervals SET phase=?,status=?', (phase, status))
+            with self.subTest(phase=phase, status=status), self.assertRaises(sqlite3.IntegrityError):
+                self.db.execute('UPDATE timer_intervals SET extended_ms=1000')
+
     def test_transition_and_receipt(self):
         sid,iid=self.session(WORK); self.db.commit()
-        rid=uid(); cid=uid()
+        cid=uid()
         self.db.execute("UPDATE timer_intervals SET status='ELAPSED',elapsed_ms=45000,ended_at=? WHERE id=?",(NOW,iid))
-        self.insert('timer_intervals',dict(id=rid,session_id=sid,set_no=1,phase='REST',attempt=1,status='RUNNING',planned_ms=90000,started_at=NOW))
+        rid=self.insert('timer_intervals',dict(session_id=sid,set_no=1,phase='REST',attempt=1,status='RUNNING',planned_ms=90000,started_at=NOW))
         self.db.execute("UPDATE timer_sessions SET phase='REST',current_interval_id=?,elapsed_count=1,revision=1,deadline_ms=135000 WHERE id=?",(rid,sid))
         event=dict(session_id=sid,interval_id=iid,command_id=cid,command_type='WORK_DEADLINE',payload_hash='0'*64,session_revision=1,effective_at_ms=45000,payload_json='{}',result_json='{}')
         self.insert('session_events',event)
@@ -105,7 +210,7 @@ class P0SchemaTest(unittest.TestCase):
 
     def test_snapshot_soft_delete_and_job(self):
         pid=self.preset(); sid,iid=self.session(preset_id=pid,preset_name_snapshot='휴식'); self.db.commit()
-        self.db.execute('UPDATE timer_presets SET deleted_at=?,rest_duration_ms=60000 WHERE id=?',(NOW,pid))
+        self.db.execute('UPDATE timer_presets SET deleted_at=?,updated_at=?,revision=revision+1 WHERE id=? AND deleted_at IS NULL',(NOW,NOW,pid))
         job=dict(session_id=sid,logical_key='none/REST/end',generation=0,kind='REST_END',fire_at_ms=90000,desired='SCHEDULE',state='PENDING')
         self.insert('notification_jobs',job); self.db.commit()
         self.assertEqual(self.db.execute('SELECT rest_duration_ms FROM timer_sessions').fetchone()[0],90000)

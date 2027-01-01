@@ -2,6 +2,8 @@
 
 P0 WebView는 일반 화면만 담당한다. Native에서 타이머를 실행하고 Service/Repository가 상태 변경을 소유한다. 기존 v3.12의 `PRESET_CREATE` 등 축약 표기는 설명용이며, 실제 wire type은 아래 `TIMER_PRESET_*`만 사용한다. 버전 1, UTF-8 JSON. 이 문서는 구현 계약이며 실행되는 Bridge 소스는 아니다.
 
+Bridge의 행 식별자(id, sessionId, intervalId, presetId 등)는 기존 UUID 문자열이다. Repository에서 DB의 uuid와 매핑하고 내부 정수 PK와 FK는 전송하지 않는다.
+
 ## 1. 공통 envelope
 
 ```ts
@@ -32,13 +34,14 @@ interface NotificationSettings {
   preAlertSeconds: 0 | 3 | 5 | 10;
 }
 interface TimerConfig {
+  prepMode: 'OFF' | 'FIRST_ONLY' | 'EVERY_SET'; prepDurationMs: number | null;
   workMode: 'OFF' | 'COUNTDOWN'; workDurationMs: number | null;
   restEnabled: boolean; restDurationMs: number | null;
   targetCount: number | null; finalRestEnabled: boolean;
   notificationSettings: NotificationSettings;
 }
 interface Preset {
-  id: UUID; name: string; config: TimerConfig; sortOrder: number;
+  id: UUID; name: string; config: TimerConfig; sortOrder: number; // 활성 목록에서 1부터 시작하는 정수
   revision: number; createdAt: ISODate; updatedAt: ISODate;
 }
 interface Settings {
@@ -48,7 +51,7 @@ interface TimerState {
   sessionId: UUID; presetId: UUID | null; presetName: string | null;
   config: TimerConfig; revision: number;
   status: 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'DISCARDED';
-  phase: 'WORK' | 'REST' | 'READY' | 'REST_TARGET_REACHED' | 'READY_TO_FINISH';
+  phase: 'PREP' | 'WORK' | 'REST' | 'READY' | 'REST_TARGET_REACHED' | 'READY_TO_FINISH';
   currentSet: number | null; currentIntervalId: UUID | null;
   confirmedCount: number; elapsedCount: number;
   deadlineMs: number | null; remainingMs: number | null;
@@ -74,6 +77,7 @@ const notification = z.object({
   preAlertSeconds: z.union([z.literal(0), z.literal(3), z.literal(5), z.literal(10)])
 }).strict();
 export const timerConfigSchema = z.object({
+  prepMode: z.enum(['OFF','FIRST_ONLY','EVERY_SET']), prepDurationMs: duration.nullable(),
   workMode: z.enum(['OFF','COUNTDOWN']), workDurationMs: duration.nullable(),
   restEnabled: z.boolean(), restDurationMs: duration.nullable(),
   targetCount: z.number().int().min(1).max(100).nullable(),
@@ -81,6 +85,7 @@ export const timerConfigSchema = z.object({
 }).strict().superRefine((v, ctx) => {
   const on = v.workMode === 'COUNTDOWN';
   const issue = (path: string, message: string) => ctx.addIssue({code:'custom',path:[path],message});
+  if ((!on && v.prepMode !== 'OFF') || (v.prepMode === 'OFF') !== (v.prepDurationMs === null)) issue('prepDurationMs','운동 전 대기 설정을 확인하세요.');
   if (!on && !v.restEnabled) issue('restEnabled','운동 또는 휴식을 활성화하세요.');
   if (on !== (v.workDurationMs !== null)) issue('workDurationMs','운동 활성화와 시간이 일치해야 합니다.');
   if (on !== (v.targetCount !== null)) issue('targetCount','운동 ON일 때만 세트 수가 필요합니다.');
@@ -110,9 +115,9 @@ UI draft 정규화(OFF duration/target null, finalRest false) 후 strict DTO 제
 | TIMER_STATE_GET | {} | {active:TimerState\|null} | 복구 후 조회, terminal 제외 |
 | NOTIFICATION_PREVIEW | {settings:NotificationSettings} | {played:boolean, reason:'PLAYED'\|'MUTED'\|'BUSY'} | 1회 앱 내 알림음, 설정 저장 없음, 활성 알림 중 BUSY |
 | NOTIFICATION_PERMISSION_OPEN | {} | {permissions:PermissionState} | Native 권한 안내/OS 설정 열기, 복귀 시 재조회; OS 설정 변경 자동 보장 금지 |
-| DATA_RESET | Mutation | {reset:true} | Native 명시 재확인, 취소 PERMISSION_DENIED, outbox 처리 후 DB reset |
+| DATA_RESET | Mutation | {reset:true} | Native 명시 재확인, 취소 PERMISSION_DENIED, 알림 취소 확인 후 논리 삭제 및 기본 설정 생성 |
 
-TIMER_OPEN은 draft route 이동이며 START_SESSION과 별개. commandId는 현재 Native process/route 단위 중복 navigation 방지용(영속 receipt 생략); 동일 route가 이미 열린 경우 재실행하지 않고 현재 route를 반환, 프로세스 재시작 시 실제 상태 재조회. 나머지 영속 mutation은 DB receipt. 알림 preview/permission은 부수효과 요청으로 timeout 시 자동 재시도 금지. DATA_RESET은 이전 receipt 삭제 후 minimal reset receipt만 보존, 새 명령은 새 UUID. 브라우저 직접 링크로 Native 명령 실행 불가. TIMER_OPEN 활성 예외에서 기존 활성 세션으로 이동할 수 있는 Native UI 제공, 새 세션 자동 생성 금지.
+TIMER_OPEN은 draft route 이동이며 START_SESSION과 별개. commandId는 현재 Native process/route 단위 중복 navigation 방지용(영속 receipt 생략); 동일 route가 이미 열린 경우 재실행하지 않고 현재 route를 반환, 프로세스 재시작 시 실제 상태 재조회. 나머지 영속 mutation은 DB receipt. 알림 preview/permission은 부수효과 요청으로 timeout 시 자동 재시도 금지. DATA_RESET은 이전 receipt 논리 삭제 후 최소 reset receipt만 활성 상태로 보존, 새 명령은 새 UUID. 브라우저 직접 링크로 Native 명령 실행 불가. TIMER_OPEN 활성 예외에서 기존 활성 세션으로 이동할 수 있는 Native UI 제공, 새 세션 자동 생성 금지.
 
 ### 예시
 
