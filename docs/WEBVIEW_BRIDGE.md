@@ -122,7 +122,7 @@ TIMER_OPEN은 draft route 이동이며 START_SESSION과 별개. commandId는 현
 ### 예시
 
 ```json
-{"version":1,"requestId":"b2261a47-8c43-4514-9bc4-4de0e3a73b80","type":"TIMER_PRESET_CREATE","payload":{"commandId":"8eb839b6-4c1e-4af2-a22b-71153dd8b221","name":"휴식 90초","config":{"workMode":"OFF","workDurationMs":null,"restEnabled":true,"restDurationMs":90000,"targetCount":null,"finalRestEnabled":false,"notificationSettings":{"soundEnabled":true,"vibrationEnabled":true,"voiceEnabled":false,"notificationVolumePercent":100,"preAlertSeconds":0}}}}
+{"version":1,"requestId":"b2261a47-8c43-4514-9bc4-4de0e3a73b80","type":"TIMER_PRESET_CREATE","payload":{"commandId":"8eb839b6-4c1e-4af2-a22b-71153dd8b221","name":"휴식 90초","config":{"prepMode":"OFF","prepDurationMs":null,"workMode":"OFF","workDurationMs":null,"restEnabled":true,"restDurationMs":90000,"targetCount":null,"finalRestEnabled":false,"notificationSettings":{"soundEnabled":true,"vibrationEnabled":true,"voiceEnabled":false,"notificationVolumePercent":100,"preAlertSeconds":0}}}}
 ```
 
 ```json

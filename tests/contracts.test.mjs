@@ -6,6 +6,8 @@ import {
 } from '../packages/shared/src/index.ts';
 
 const config = {
+  prepMode: 'OFF',
+  prepDurationMs: null,
   workMode: 'OFF',
   workDurationMs: null,
   restEnabled: true,
@@ -28,6 +30,8 @@ test('TC-M0-08-01 설정 JSON 왕복과 잘못된 입력 거부', () => {
   );
   for (const patch of [
     { extra: 1 },
+    { prepMode: 'FIRST_ONLY', prepDurationMs: 1000 },
+    { prepDurationMs: 1000 },
     { restDurationMs: 1500 },
     { restDurationMs: undefined },
     { targetCount: 1 },
