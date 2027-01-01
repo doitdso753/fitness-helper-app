@@ -3,7 +3,8 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { WebView } from 'react-native-webview';
+import { WebView, type WebViewProps } from 'react-native-webview';
+import { useBridge } from '../src/hooks/useBridge';
 import { Button } from '../src/components/Controls';
 import embedded from '../web-build/home.embedded.json';
 import { embeddedHome, isHomeRequest } from '../src/navigation/web-home';
@@ -16,6 +17,7 @@ const developmentHome =
 const localSource = { html: embedded.html, baseUrl: embeddedHome };
 
 export default function HomeScreen() {
+  const bridge = useBridge();
   const router = useRouter();
   const [home, setHome] = useState(developmentHome ?? embeddedHome);
   const [revision, setRevision] = useState(0);
@@ -24,6 +26,7 @@ export default function HomeScreen() {
   const colors = useColorScheme() === 'dark' ? tokens.dark : tokens.light;
   // 개발 서버 오류 시 내장 홈으로 전환하고 내장 홈도 실패하면 재시도 화면 표시
   const showFailure = () => {
+    bridge.reset();
     if (!local) setHome(embeddedHome);
     else setFailed(true);
   };
@@ -31,8 +34,14 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       {!failed ? (
-        <WebView
+        <WebView<WebViewProps>
           key={home + revision}
+          ref={bridge.ref}
+          // 개발 서버에 네이티브 통신 채널이 노출되지 않도록 내장 홈에서만 연결
+          onMessage={local ? bridge.onMessage : undefined}
+          onLoad={({ nativeEvent }) => {
+            if (local) void bridge.loaded(nativeEvent.url);
+          }}
           source={local ? localSource : { uri: home }}
           style={{ backgroundColor: colors.surface }}
           // 허용되지 않은 URL의 외부 앱 실행을 막기 위해 모든 스킴을 앱에서 직접 검사
@@ -41,6 +50,7 @@ export default function HomeScreen() {
             if (!isHomeRequest(home, request)) return false;
             // 새로고침 시 기준 URL로 네트워크 요청이 나가지 않도록 내장 HTML로 WebView 재생성
             if (local && request.navigationType === 'reload') {
+              bridge.reset();
               setRevision((value) => value + 1);
               return false;
             }
@@ -54,6 +64,7 @@ export default function HomeScreen() {
           mixedContentMode="never"
           domStorageEnabled={false}
           onLoadStart={({ nativeEvent }) => {
+            bridge.reset();
             if (!isHomeRequest(home, nativeEvent)) showFailure();
           }}
           allowsBackForwardNavigationGestures={false}

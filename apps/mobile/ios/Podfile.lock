@@ -2185,7 +2185,7 @@ DEPENDENCIES:
   - boost (from `build/rndeps-facades/boost`)
   - DoubleConversion (from `build/rndeps-facades/DoubleConversion`)
   - "EXConstants (from `../../../node_modules/.pnpm/expo-constants@58.0.16_expo@58.1.5_react-native@0.88.2_@babel+core@7.29.21_@react-nativ_a9bc601faca56d30b45f5552795edeb7/node_modules/expo-constants/ios`)"
-  - "Expo (from `../../../node_modules/.pnpm/expo@58.1.5_@babel+core@7.29.21_@expo+dom-webview@58.0.2_@expo+metro-runtime@58.0.19_ex_473f51642a0d29c4c045f92bfbd9a4cf/node_modules/expo`)"
+  - "Expo (from `../../../node_modules/.pnpm/expo@58.1.5_@babel+core@7.29.21_@expo+dom-webview@58.0.2_@expo+metro-runtime@58.0.19_ex_8e6188d51474ac3e5dde32c651298e91/node_modules/expo`)"
   - "ExpoAsset (from `../../../node_modules/.pnpm/expo-asset@58.0.21_expo@58.1.5_react-native@0.88.2_@babel+core@7.29.21_@react-native+me_46884310811507eb01021e5245d08116/node_modules/expo-asset/ios`)"
   - "ExpoCrypto (from `../../../node_modules/.pnpm/expo-crypto@58.0.9_expo@58.1.5/node_modules/expo-crypto/ios`)"
   - "ExpoDomWebView (from `../../../node_modules/.pnpm/@expo+dom-webview@58.0.2_expo@58.1.5_react-native@0.88.2_@babel+core@7.29.21_@react-nat_f8fad0554538397b5cec202e0aaa1d8e/node_modules/@expo/dom-webview/ios`)"
@@ -2249,7 +2249,7 @@ DEPENDENCIES:
   - "React-microtasksnativemodule (from `../../../node_modules/.pnpm/react-native@0.88.2_@babel+core@7.29.21_@react-native+metro-config@0.88.2_@babel+core@7_fb69a1c79005d252ede99afcf3c35bbc/node_modules/react-native/ReactCommon/react/nativemodule/microtasks`)"
   - "React-mutationobservernativemodule (from `../../../node_modules/.pnpm/react-native@0.88.2_@babel+core@7.29.21_@react-native+metro-config@0.88.2_@babel+core@7_fb69a1c79005d252ede99afcf3c35bbc/node_modules/react-native/ReactCommon/react/nativemodule/mutationobserver`)"
   - "react-native-safe-area-context (from `../../../node_modules/.pnpm/react-native-safe-area-context@5.11.1_react-native@0.88.2_@babel+core@7.29.21_@react-na_9b8156a7aee36dd3bbd5e6d4c1cb0fd6/node_modules/react-native-safe-area-context`)"
-  - "react-native-webview (from `../../../node_modules/.pnpm/react-native-webview@14.0.1_react-native@0.88.2_@babel+core@7.29.21_@react-native+metro_60d32a2a3a9ffaad112ba8f3ae780cda/node_modules/react-native-webview`)"
+  - "react-native-webview (from `../../../node_modules/.pnpm/react-native-webview@14.0.1_patch_hash=7271bb261ab8e2ea3476367d6aab7eeb9b6affc83ed0b676_e8764b3f2451770c384da4f0a1581d25/node_modules/react-native-webview`)"
   - "React-NativeModulesApple (from `../../../node_modules/.pnpm/react-native@0.88.2_@babel+core@7.29.21_@react-native+metro-config@0.88.2_@babel+core@7_fb69a1c79005d252ede99afcf3c35bbc/node_modules/react-native/ReactCommon/react/nativemodule/core/platform/ios`)"
   - "React-networking (from `../../../node_modules/.pnpm/react-native@0.88.2_@babel+core@7.29.21_@react-native+metro-config@0.88.2_@babel+core@7_fb69a1c79005d252ede99afcf3c35bbc/node_modules/react-native/ReactCommon/react/networking`)"
   - "React-oscompat (from `../../../node_modules/.pnpm/react-native@0.88.2_@babel+core@7.29.21_@react-native+metro-config@0.88.2_@babel+core@7_fb69a1c79005d252ede99afcf3c35bbc/node_modules/react-native/ReactCommon/oscompat`)"
@@ -2302,7 +2302,7 @@ EXTERNAL SOURCES:
   EXConstants:
     :path: "../../../node_modules/.pnpm/expo-constants@58.0.16_expo@58.1.5_react-native@0.88.2_@babel+core@7.29.21_@react-nativ_a9bc601faca56d30b45f5552795edeb7/node_modules/expo-constants/ios"
   Expo:
-    :path: "../../../node_modules/.pnpm/expo@58.1.5_@babel+core@7.29.21_@expo+dom-webview@58.0.2_@expo+metro-runtime@58.0.19_ex_473f51642a0d29c4c045f92bfbd9a4cf/node_modules/expo"
+    :path: "../../../node_modules/.pnpm/expo@58.1.5_@babel+core@7.29.21_@expo+dom-webview@58.0.2_@expo+metro-runtime@58.0.19_ex_8e6188d51474ac3e5dde32c651298e91/node_modules/expo"
   ExpoAsset:
     :path: "../../../node_modules/.pnpm/expo-asset@58.0.21_expo@58.1.5_react-native@0.88.2_@babel+core@7.29.21_@react-native+me_46884310811507eb01021e5245d08116/node_modules/expo-asset/ios"
   ExpoCrypto:
@@ -2429,7 +2429,7 @@ EXTERNAL SOURCES:
   react-native-safe-area-context:
     :path: "../../../node_modules/.pnpm/react-native-safe-area-context@5.11.1_react-native@0.88.2_@babel+core@7.29.21_@react-na_9b8156a7aee36dd3bbd5e6d4c1cb0fd6/node_modules/react-native-safe-area-context"
   react-native-webview:
-    :path: "../../../node_modules/.pnpm/react-native-webview@14.0.1_react-native@0.88.2_@babel+core@7.29.21_@react-native+metro_60d32a2a3a9ffaad112ba8f3ae780cda/node_modules/react-native-webview"
+    :path: "../../../node_modules/.pnpm/react-native-webview@14.0.1_patch_hash=7271bb261ab8e2ea3476367d6aab7eeb9b6affc83ed0b676_e8764b3f2451770c384da4f0a1581d25/node_modules/react-native-webview"
   React-NativeModulesApple:
     :path: "../../../node_modules/.pnpm/react-native@0.88.2_@babel+core@7.29.21_@react-native+metro-config@0.88.2_@babel+core@7_fb69a1c79005d252ede99afcf3c35bbc/node_modules/react-native/ReactCommon/react/nativemodule/core/platform/ios"
   React-networking:

@@ -70,11 +70,20 @@
 
 루트에서 `pnpm bundle:web`을 실행하면 Vite가 생성한 상대 경로의 JS와 CSS를 HTML에 넣어 `apps/mobile/web-build/home.embedded.json`을 만듭니다. Metro가 설정을 읽을 때도 자동 생성하므로 생성 파일은 커밋하지 않습니다. 단일 JS·CSS 구조를 바꾸면 패키징 검사와 테스트도 함께 수정하세요.
 
-WebView는 HTML을 메모리에서 엽니다. `https://fitness-helper.invalid/`는 문서의 기준 주소입니다. 기본 경로와 `#/`만 허용하며 CSP가 번들의 해시와 일치하는 스크립트와 스타일만 허용합니다. 외부 연결과 iframe을 차단하며 Bridge 수신기는 M0-10에서 연결합니다.
+WebView는 HTML을 메모리에서 엽니다. `https://fitness-helper.invalid/`는 문서의 기준 주소입니다. 기본 경로와 `#/`만 허용하며 CSP가 번들의 해시와 일치하는 스크립트와 스타일만 허용합니다. 외부 연결과 iframe을 차단하며 Bridge 수신기는 내장 홈에만 연결합니다.
 
 [개발 서버 선택 방법](README.md#모바일-실행)에 따라 개발 빌드에서 Vite 연결을 선택할 수 있습니다. 연결 오류가 나면 내장 홈으로 전환합니다. 내장 문서를 열지 못하면 네이티브 오류 화면에서 다시 시도할 수 있습니다.
 
 Android에서는 `apps/mobile/patches/react-native-webview.patch`를 pnpm 설치 시 적용합니다. WebView 14.0.1은 JS 탐색 판단이 지연되면 이동을 허용합니다. 패치는 내장 HTML에 한해 네트워크 로드를 끄고 WebViewClient에서 문서 이동을 거부하며 Chromium의 빈 초기 문서 이력 이벤트를 제외합니다. 패치 변경 후에는 Android 앱을 다시 빌드하세요. 의존성을 업데이트할 때는 패치 적용 여부와 TC-M0-09-01을 재확인하세요.
+
+<a id="m0-10"></a>
+
+### TC-M0-10-01~02 · Bridge v1 검증
+
+1. 루트에서 `node --test tests/bridge.test.mjs`로 메시지 검증, 재시도, 응답 연결을 검사한다.
+2. `node scripts/bundle-bridge-probe.mjs`로 내장 시험 문서를 만든다. [시험 진입점](apps/mobile/tests/bridge-entry.tsx)을 사용해 일반 DB와 분리한다. Android는 apps/mobile/android에서 `ENTRY_FILE=tests/bridge-entry.tsx ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a`로 빌드한다. iOS는 Expo export:embed에 시험 진입점의 절대 경로를 넘겨 동일 Hermes 컴파일러로 Release 시뮬레이터 앱 복사본을 구성한다.
+3. 위쪽 WebView는 DB 준비를 850ms 늦춘다. BUSY 이후 APP_READY, GET OK, applied=1을 확인한다. 아래쪽은 관찰용 리스너가 APP_READY를 받은 뒤 실제 연결 리스너를 등록한다. 이벤트를 재전송하지 않아도 GET OK와 applied=1이 표시되어야 한다. 재전송으로 응답이 여러 개 도착해도 적용 횟수가 증가하면 실패다.
+4. 시험 종료 후 일반 진입점으로 빌드한 앱을 복원한다. 기존 설치의 DB가 현재 스키마와 다르면 데이터를 삭제하거나 덮어쓰지 않는다.
 
 <a id="m0-11"></a>
 
