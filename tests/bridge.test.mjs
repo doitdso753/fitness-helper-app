@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -7,7 +7,10 @@ import { appReady, bridgeLimit } from '../packages/shared/src/index.ts';
 import { createBridge } from '../apps/web/src/adapters/bridge-client.ts';
 import { embeddedHome } from '../apps/mobile/src/navigation/web-home.ts';
 import { dispatchBridge } from '../apps/mobile/src/services/bridge-service.ts';
-import { readSettings } from '../apps/mobile/src/database/repositories/bridge-repository.ts';
+import {
+  createMutationRunner,
+  readSettings,
+} from '../apps/mobile/src/database/repositories/bridge-repository.ts';
 
 const request = () => ({
   version: 1,
@@ -53,7 +56,17 @@ function fixture(t) {
     runAsync: async (sql, ...params) => db.prepare(sql).run(...params),
   };
   const read = () => readSettings(connection);
-  return { db, read };
+  const runner = createMutationRunner(connection, async (text) =>
+    createHash('sha256').update(text).digest('hex'),
+  );
+  const update = (payload) =>
+    runner(payload, async (command) => {
+      db.prepare(
+        'UPDATE app_settings SET theme=?,revision=revision+1 WHERE revision=?',
+      ).run(command.theme, command.expectedVersion);
+      return read();
+    });
+  return { db, read, update, runner };
 }
 
 test('TC-M0-10-01 준비 이벤트 유실·중복·BUSY에도 하나의 설정 조회로 연결한다', async (t) => {
@@ -182,6 +195,101 @@ test('TC-M0-10-02 응답 스키마·버전·UTF-8 크기와 리스너 정리를 
   const cancelled = client.request(get);
   client.dispose();
   await assert.rejects(cancelled, /INVALID_STATE/);
+});
+
+test('TC-M0-10-03 응답 유실 시 새 요청으로 원래 영수증 재생, 늦은 응답 무시, 변경 충돌', async (t) => {
+  const { db, read, update } = fixture(t);
+  const { quickTimer } = await read();
+  const payload = {
+    quickTimer,
+    theme: 'DARK',
+    expectedVersion: 0,
+    commandId: randomUUID(),
+  };
+  const command = { type: 'SETTINGS_UPDATE', payload };
+  const sent = [];
+  const client = createBridge((raw) => sent.push(raw), 30);
+  const lost = client.request(command);
+  const previous = await dispatchBridge(event(sent[0]), read, update);
+  await assert.rejects(lost, /TIMEOUT/);
+  assert.equal((await read()).revision, 1);
+  const retry = client.request(command);
+  assert.notEqual(JSON.parse(sent[0]).requestId, JSON.parse(sent[1]).requestId);
+  client.receive(previous);
+  const replay = await dispatchBridge(event(sent[1]), read, update);
+  client.receive(replay);
+  assert.deepEqual((await retry).data, JSON.parse(previous).data);
+  for (const change of [{ theme: 'LIGHT' }, { commandId: randomUUID() }]) {
+    const conflict = client.request({
+      ...command,
+      payload: { ...payload, ...change },
+    });
+    client.receive(await dispatchBridge(event(sent.at(-1)), read, update));
+    await assert.rejects(conflict, /CONFLICT/);
+  }
+  assert.equal((await read()).revision, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM session_events').get().n, 1);
+  client.dispose();
+});
+
+test('TC-M0-10-03 실패는 영수증 없이 롤백하고 동시 재전송은 한 번만 저장한다', async (t) => {
+  const { db, runner, read, update } = fixture(t);
+  const payload = {
+    quickTimer: (await read()).quickTimer,
+    theme: 'DARK',
+    expectedVersion: 0,
+    commandId: randomUUID(),
+  };
+  await assert.rejects(
+    runner(payload, async () => {
+      db.exec('UPDATE app_settings SET revision=9');
+      throw Error('INJECTED');
+    }),
+    /INJECTED/,
+  );
+  assert.equal((await read()).revision, 0);
+  const results = await Promise.all([update(payload), update(payload)]);
+  assert.deepEqual(results[0], results[1]);
+  assert.equal((await read()).revision, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM session_events').get().n, 1);
+});
+
+test('TC-M0-10-03 이후 저장과 전송 필드 순서가 바뀌어도 최초 결과를 재생한다', async (t) => {
+  const { read, update, db } = fixture(t);
+  const { quickTimer } = await read();
+  const input = {
+    ...request(),
+    type: 'SETTINGS_UPDATE',
+    payload: {
+      quickTimer,
+      theme: 'DARK',
+      expectedVersion: 0,
+      commandId: randomUUID(),
+    },
+  };
+  const send = async (value) =>
+    JSON.parse(await dispatchBridge(event(value), read, update));
+  const first = await send(input);
+  assert.equal(first.ok, true);
+  const next = await send({
+    ...input,
+    requestId: randomUUID(),
+    payload: {
+      ...input.payload,
+      commandId: randomUUID(),
+      expectedVersion: 1,
+      theme: 'LIGHT',
+    },
+  });
+  assert.equal(next.data.settings.revision, 2);
+  const replay = await send({
+    ...input,
+    requestId: randomUUID(),
+    payload: Object.fromEntries(Object.entries(input.payload).reverse()),
+  });
+  assert.deepEqual(replay.data, first.data);
+  assert.equal((await read()).theme, 'LIGHT');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM session_events').get().n, 2);
 });
 
 test('TC-M0-10-02 초기 조회 오류는 저장소 원문을 노출하지 않고 재시도 조건을 제한한다', async () => {

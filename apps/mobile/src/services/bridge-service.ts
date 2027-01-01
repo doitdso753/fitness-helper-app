@@ -5,7 +5,9 @@ import {
   responseSchemas,
   type BridgeCode,
   type Settings,
+  type UpdatePayload,
 } from '@fitness/shared';
+import { CommandConflict } from '../database/repositories/bridge-repository.ts';
 import { embeddedHome, isHomeRequest } from '../navigation/web-home.ts';
 
 const messages = {
@@ -21,6 +23,7 @@ const messages = {
 export async function dispatchBridge(
   event: { url: string; isTopFrame?: boolean; data: string },
   read: (() => Promise<Settings>) | null,
+  update?: (payload: UpdatePayload) => Promise<Settings>,
 ) {
   // 신뢰할 수 없는 문서의 요청은 본문 해석 전에 차단
   if (!isHomeRequest(embeddedHome, event)) return;
@@ -55,17 +58,28 @@ export async function dispatchBridge(
   if (value.version !== 1) return fail('UNSUPPORTED_VERSION');
   if (!('type' in value) || typeof value.type !== 'string')
     return fail('VALIDATION_ERROR');
-  if (value.type !== 'SETTINGS_GET') return fail('UNKNOWN_TYPE');
+  if (
+    // 저장 처리기가 없는 일반 앱에서는 설정 조회만 허용
+    value.type !== 'SETTINGS_GET' &&
+    !(value.type === 'SETTINGS_UPDATE' && update)
+  )
+    return fail('UNKNOWN_TYPE');
   const parsed = bridgeRequestSchema.safeParse(value);
   if (!parsed.success) return fail('VALIDATION_ERROR');
   if (!read) return fail('BUSY');
+  const request = parsed.data;
   try {
-    const data = {
-      settings: await read(),
-      permissions: { notifications: 'UNKNOWN', exactAlarm: 'UNKNOWN' },
-    };
+    const data =
+      request.type === 'SETTINGS_GET'
+        ? {
+            settings: await read(),
+            permissions: { notifications: 'UNKNOWN', exactAlarm: 'UNKNOWN' },
+          }
+        : update
+          ? { settings: await update(request.payload) }
+          : null;
     // 저장소의 반환값도 전송 전에 요청 유형별 응답 규격으로 검증
-    const checked = responseSchemas.SETTINGS_GET.safeParse({
+    const checked = responseSchemas[request.type].safeParse({
       ...base,
       ok: true,
       data,
@@ -75,7 +89,9 @@ export async function dispatchBridge(
     return new TextEncoder().encode(result).length <= bridgeLimit
       ? result
       : fail('INTERNAL_ERROR');
-  } catch {
-    return fail('STORAGE_ERROR');
+  } catch (error) {
+    return fail(
+      error instanceof CommandConflict ? 'CONFLICT' : 'STORAGE_ERROR',
+    );
   }
 }

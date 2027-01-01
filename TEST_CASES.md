@@ -2,7 +2,7 @@
 
 [진척 현황](PROGRESS.md) · [작업과 완료 기준](TASKS.md) · [상태 전이](docs/TIMER_STATE_MACHINE.md) · [DB 제약](docs/DATABASE.md) · [Bridge v1](docs/WEBVIEW_BRIDGE.md)
 
-**v3.12-S2 · 2026-12-31**　전체 71건 중 20건 통과, 0건 차단, 51건 미실행.
+**v3.12-S2 · 2027-01-01**　전체 71건 중 23건 통과, 0건 차단, 48건 미실행.
 
 ## 실행 및 판정 방법
 
@@ -49,9 +49,9 @@
 | [TC-M0-07-01](#m0-07) | 양 OS | 화면을 열고 뒤로가기를 반복한 후 같은 경로를 연속 요청한다. | 루트가 중복 생성되지 않으며 예상 경로로 돌아온다. | 통과 R-015 |
 | TC-M0-08-01 | 단위 | 정상 설정을 DTO로 왕복한 뒤 알 수 없는 키, 잘못된 UUID, 초 단위가 아닌 1500ms, 누락 필드를 넣는다. | 정상 데이터는 손실 없이 복원되고 잘못된 입력은 저장 전에 거부된다. | 통과 R-003 |
 | TC-M0-09-01 | 양 OS | Android 비행기 모드와 [iOS 시뮬레이터 네트워크 차단](docs/ADR-m0-09-ios-offline.md) 상태에서 각각 번들을 열고 새로고침한 뒤 외부 페이지·iframe·개발 서버로 이동해 본다. | 내장 화면은 표시되고 외부 문서 이동과 신뢰되지 않은 문서의 명령은 차단된다. | [통과 R-017](#r-017) |
-| TC-M0-10-01 | 양 OS | 리스너 등록 전후로 APP_READY를 보내고 DB 준비를 지연한 뒤 SETTINGS_GET을 호출한다. | BUSY 이후 제한된 재시도로 연결되고 이벤트를 놓쳐도 최종 설정을 한 번 반영한다. | 미실행 |
-| TC-M0-10-02 | 통합 | 잘못된 응답, 지원하지 않는 버전, 미등록 명령, 64 KiB 초과 메시지 및 Web에서 START_SET을 보낸다. | v1 계약에 따라 거부하고 DB와 타이머 상태를 변경하지 않는다. | 미실행 |
-| TC-M0-10-03 | 통합 | 테스트용 저장 명령 응답을 유실시킨 뒤 같은 commandId와 새 requestId로 재요청한다. 이후 같은 commandId로 내용만 바꾼다. | 첫 재요청은 원 결과를 반환해 저장은 1회다. 다른 내용은 CONFLICT이며 늦은 응답은 무시한다. | 미실행 |
+| TC-M0-10-01 | 양 OS | 리스너 등록 전후로 APP_READY를 보내고 DB 준비를 지연한 뒤 SETTINGS_GET을 호출한다. | BUSY 이후 제한된 재시도로 연결되고 이벤트를 놓쳐도 최종 설정을 한 번 반영한다. | [통과 R-020](#r-020) |
+| TC-M0-10-02 | 통합 | 잘못된 응답, 지원하지 않는 버전, 미등록 명령, 64 KiB 초과 메시지 및 Web에서 START_SET을 보낸다. | v1 계약에 따라 거부하고 DB와 타이머 상태를 변경하지 않는다. | [통과 R-019](#r-019) |
+| TC-M0-10-03 | 통합 | 테스트용 저장 명령 응답을 유실시킨 뒤 같은 commandId와 새 requestId로 재요청한다. 이후 같은 commandId로 내용만 바꾼다. | 첫 재요청은 원 결과를 반환해 저장은 1회다. 다른 내용은 CONFLICT이며 늦은 응답은 무시한다. | [통과 R-019](#r-019) |
 
 <a id="m0-07"></a>
 
@@ -78,9 +78,9 @@ Android에서는 `apps/mobile/patches/react-native-webview.patch`를 pnpm 설치
 
 <a id="m0-10"></a>
 
-### TC-M0-10-01~02 · Bridge v1 검증
+### TC-M0-10-01~03 · Bridge v1 검증
 
-1. 루트에서 `node --test tests/bridge.test.mjs`로 메시지 검증, 재시도, 응답 연결을 검사한다.
+1. 루트에서 `node --test tests/bridge.test.mjs`로 메시지 검증, 재시도, 응답 연결, SQLite 저장·영수증 재생을 검사한다. 저장 처리기는 통합 시험에서만 등록한다.
 2. `node scripts/bundle-bridge-probe.mjs`로 내장 시험 문서를 만든다. [시험 진입점](apps/mobile/tests/bridge-entry.tsx)을 사용해 일반 DB와 분리한다. Android는 apps/mobile/android에서 `ENTRY_FILE=tests/bridge-entry.tsx ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a`로 빌드한다. iOS는 Expo export:embed에 시험 진입점의 절대 경로를 넘겨 동일 Hermes 컴파일러로 Release 시뮬레이터 앱 복사본을 구성한다.
 3. 위쪽 WebView는 DB 준비를 850ms 늦춘다. BUSY 이후 APP_READY, GET OK, applied=1을 확인한다. 아래쪽은 관찰용 리스너가 APP_READY를 받은 뒤 실제 연결 리스너를 등록한다. 이벤트를 재전송하지 않아도 GET OK와 applied=1이 표시되어야 한다. 재전송으로 응답이 여러 개 도착해도 적용 횟수가 증가하면 실패다.
 4. 시험 종료 후 일반 진입점으로 빌드한 앱을 복원한다. 기존 설치의 DB가 현재 스키마와 다르면 데이터를 삭제하거나 덮어쓰지 않는다.
@@ -396,3 +396,26 @@ Fitness Helper Debug(local.fitnesshelper.mobile), Expo SDK 58. [실행 절차](#
 - node --test tests/migration.test.mjs 4건 통과. 최초 설정 전체 필드와 프리셋 0건, 사용자 변경값 보존, DDL·설정·버전 단계별 실패 후 재시도, 미확인 버전 0·1과 상위 버전 2 사본의 바이트 일치, 설정 누락 시 재생성 차단을 확인했다.
 - pnpm run check:ci 통과. 타입 검사, 린트, Node 11건, Python SQL 9건, 웹 자산 1건 성공. pnpm build:web, pnpm format:check, git diff --check 통과. pnpm test:ci의 임시 저장소에서 정상·의도적 TS2322 오류·복구 결과는 각각 종료 코드 0·2·0이었다. Node 내장 SQLite 실험 기능 경고가 있었다.
 - xcodebuild Release와 Gradle :app:assembleRelease 성공. 일반 앱으로 복원해 각각 두 번 실행했고 초기화 후 내장 홈이 표시됐다. 실제 사용자 DB 변환, 실기기, Bridge 최초 조회는 이번 검증 범위에 포함하지 않았다.
+
+<a id="r-019"></a>
+
+### R-019 · 2027-01-01 · TC-M0-10-02·03 통합 검증
+
+- `node --test tests/bridge.test.mjs` 8건 통과. 실제 Web 요청 클라이언트, Native 분기 처리기와 001 스키마를 적용한 메모리 SQLite를 연결했다. 시험용 설정 저장 처리기는 일반 내장 홈에 등록하지 않았다.
+- 잘못된 JSON, UUID 누락, 비신뢰 주소와 하위 프레임은 무응답이었다. 미지원 버전, 잘못된 필드, START_SET 및 미등록 명령은 거부됐다. UTF-8 65,536바이트 경계는 허용하고 초과 요청은 거절했다. 잘못된 응답, 과대 응답, 중복·지연 응답, 리스너 해제와 오류 원문 미노출을 확인했다. 거부 시험의 SQLite total_changes는 변하지 않았다.
+- 응답 유실 시험은 시간 제한을 30ms로 단축했다. 동일 commandId와 새 requestId로 재시도한 뒤 revision과 영수증은 각각 1이었다. 내용 변경과 오래된 expectedVersion은 CONFLICT였다. 동시 요청, 롤백 후 재시도, JSON 필드 순서가 달라진 요청, 후속 저장 후 최초 결과 재생도 확인했다. 실제 앱의 일반 요청 제한은 5초다.
+
+<a id="r-020"></a>
+
+### R-020 · 2027-01-01 · TC-M0-10-01 양 OS 통과
+
+[Bridge 시험 절차](#m0-10)에 따라 실제 내장 WebView와 별도 Expo SQLite 파일을 연결했다. Release 1.0.0 (1)에서 DB 준비 지연과 리스너 등록 지연을 따로 관찰했다.
+
+| 환경 | 리스너 등록 후 DB 준비 | APP_READY 이후 리스너 등록 |
+| --- | --- | --- |
+| iPhone 18 Pro 시뮬레이터 iOS 27.3 | BUSY 3회 → APP_READY → GET OK, 적용 1회 | GET OK 1회, 적용 1회 |
+| Medium Phone 에뮬레이터 Android 17 | BUSY 3회 → APP_READY → GET OK, 적용 1회 | GET OK 2회 관찰, 적용 1회 |
+
+- 모든 경우 설정 revision 0과 prepMode OFF를 확인했다. 일반 앱에 시험 저장 처리기를 열지 않았으며 권한 조회는 UNKNOWN으로 두었다.
+- 일반 Release 앱을 복원했을 때 두 가상 기기의 기존 설치에서 DB 보존 이행 안내가 표시됐다. 이 상태에서는 홈과 Bridge에 진입할 수 없다. 기존 DB를 초기화하거나 변환하지 않았다. 별도 식별자 m10check를 사용한 새 설치에서는 두 OS 모두 일반 홈이 표시됐다. 확인 후 별도 시험 앱만 제거했다.
+- pnpm run check:ci 성공. 타입·린트, Node 23건, Python SQLite 15건, 웹 자산 1건 통과. pnpm build:web, pnpm format:check, git diff --check, Docker Compose 웹 빌드 성공. pnpm test:ci 임시 저장소에서 정상·오류 주입·복구 종료 코드 0·2·0을 확인했다. xcodebuild Release 및 Gradle :app:assembleRelease 성공. 원격 CI와 실기기 통신은 미실행이다.
