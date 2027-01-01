@@ -10,3 +10,4 @@ ios/
 pnpm-lock.yaml
 *.tsbuildinfo
 web-build/
+apps/mobile/src/database/migrations/001.generated.json

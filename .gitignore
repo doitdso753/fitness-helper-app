@@ -70,3 +70,5 @@ credentials.json
 /CODEX_P0_v3_12.zip
 
 apps/mobile/android/.kotlin/
+
+/apps/mobile/src/database/migrations/001.generated.json*
