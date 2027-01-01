@@ -2,7 +2,7 @@
 
 운동과 휴식 시간을 관리하는 iOS·Android 타이머 앱입니다. 휴식 시간만 한 번 재거나, 운동과 휴식을 여러 세트 반복하도록 설정할 수 있는 앱을 목표로 합니다.
 
-**현재 개발 단계는 M0(기반 구축)입니다.** 개발 빌드에서 WebView 홈과 네이티브 타이머 화면 사이를 이동할 수 있습니다. 기본 홈은 앱에 내장되며 타이머 실행과 저장은 후속 작업입니다.
+**현재 개발 단계는 M0(기반 구축)입니다.** 개발 빌드에서 WebView 홈과 네이티브 타이머 화면 사이를 이동할 수 있습니다. [SQLite 초기화](docs/DATABASE.md)가 완료되면 앱에 내장된 홈이 열립니다. 타이머 실행과 저장은 후속 작업입니다.
 
 [개발 현황](PROGRESS.md) · [작업 목록](TASKS.md) · [테스트 목록](TEST_CASES.md)
 
@@ -146,6 +146,7 @@ flowchart TD
 | `pnpm lint` / `pnpm lint:fix` | 모듈 참조 규칙과 ESLint 검사 / ESLint 자동 수정 |
 | `pnpm format:check` / `pnpm format` | Prettier 검사 / 코드 정렬 |
 | `pnpm test` | Node.js 테스트와 Python SQLite 테스트 |
+| `node --test tests/migration.test.mjs` | DB 재실행과 실패 롤백, 기존 스키마 보존 확인 |
 | `python3 tests/verify_p0_sql.py` | SQLite 스키마와 제약 조건만 검사 |
 | `pnpm test:ci` | 임시 로컬 Git 저장소에서 정상·실패·복구 시나리오 검증 |
 | `pnpm --filter @fitness/mobile run test:bundle` | iOS·Android 개발용 JS 번들을 `apps/mobile/dist/dev/`에 생성 |

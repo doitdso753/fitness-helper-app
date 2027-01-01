@@ -1,32 +1,67 @@
 import { tokens } from '@fitness/shared';
 import { Stack } from 'expo-router';
-import { StatusBar, useColorScheme } from 'react-native';
+import {
+  ActivityIndicator,
+  StatusBar,
+  Text,
+  View,
+  useColorScheme,
+} from 'react-native';
+import { Button } from '../src/components/Controls';
+import { useDatabase } from '../src/hooks/useDatabase';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 export const unstable_settings = { anchor: 'index' };
 
 export default function RootLayout() {
+  const { state, retry } = useDatabase();
   const dark = useColorScheme() === 'dark';
   const colors = dark ? tokens.dark : tokens.light;
   return (
     <SafeAreaProvider>
       <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: colors.surface },
-          headerTintColor: colors.text,
-          contentStyle: { backgroundColor: colors.surface },
-        }}
-      >
-        <Stack.Screen
-          name="index"
-          options={{ title: '홈', headerShown: false }}
+      {state === 'loading' ? (
+        <ActivityIndicator
+          style={{ flex: 1, backgroundColor: colors.surface }}
+          accessibilityLabel="저장소 준비 중"
         />
-        <Stack.Screen
-          name="timer"
-          options={{ title: '타이머', headerBackTitle: '홈' }}
-        />
-      </Stack>
+      ) : state !== 'ready' ? (
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: colors.surface,
+            justifyContent: 'center',
+            padding: tokens.space,
+            gap: tokens.space,
+          }}
+        >
+          <Text accessibilityRole="alert" style={{ color: colors.text }}>
+            {state === 'preserve'
+              ? '기존 데이터를 보존하려면 별도의 데이터 이행이 필요합니다.'
+              : state === 'newer'
+                ? '더 최신 버전에서 저장한 데이터입니다. 앱을 업데이트해 주세요.'
+                : '저장소를 준비하지 못했습니다. 다시 시도해 주세요.'}
+          </Text>
+          <Button label="다시 시도" onPress={retry} />
+        </View>
+      ) : (
+        <Stack
+          screenOptions={{
+            headerStyle: { backgroundColor: colors.surface },
+            headerTintColor: colors.text,
+            contentStyle: { backgroundColor: colors.surface },
+          }}
+        >
+          <Stack.Screen
+            name="index"
+            options={{ title: '홈', headerShown: false }}
+          />
+          <Stack.Screen
+            name="timer"
+            options={{ title: '타이머', headerBackTitle: '홈' }}
+          />
+        </Stack>
+      )}
     </SafeAreaProvider>
   );
 }
