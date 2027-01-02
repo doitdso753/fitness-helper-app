@@ -62,33 +62,7 @@ export const settingsRequestSchema = z.strictObject({
 export type Settings = z.infer<typeof settingsSchema>;
 export type TimerConfig = z.infer<typeof timerConfigSchema>;
 
-export const tokens = {
-  space: 12,
-  gap: 6,
-  focusWidth: 2,
-  titleSize: 32,
-  fontSize: 16,
-  touchSize: 48,
-  radius: 10,
-  light: {
-    surface: '#ffffff',
-    text: '#17231e',
-    rest: '#126340',
-    pressed: '#0b462c',
-    work: '#164ba7',
-    error: '#ae2027',
-    muted: '#52605a',
-  },
-  dark: {
-    surface: '#14201c',
-    text: '#f5faf7',
-    rest: '#80e9af',
-    pressed: '#56ca91',
-    work: '#94c2ff',
-    error: '#ffa6a6',
-    muted: '#bdcbc4',
-  },
-};
+export * from './design-tokens/theme.ts';
 
 export const bridgeLimit = 64 * 1024;
 export const bridgeTimeout = 5000;
