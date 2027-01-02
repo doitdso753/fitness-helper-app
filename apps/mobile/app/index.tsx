@@ -1,7 +1,8 @@
+import { usePalette } from '../src/hooks/usePalette';
 import { tokens } from '@fitness/shared';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { StyleSheet, Text, View, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewProps } from 'react-native-webview';
 import { useBridge } from '../src/hooks/useBridge';
@@ -23,11 +24,7 @@ export default function HomeScreen() {
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
   const local = home === embeddedHome;
-  const system = useColorScheme();
-  const dark =
-    bridge.theme === 'DARK' ||
-    ((!bridge.theme || bridge.theme === 'SYSTEM') && system === 'dark');
-  const colors = dark ? tokens.dark : tokens.light;
+  const colors = usePalette();
   // 개발 서버 오류 시 내장 홈으로 전환하고 내장 홈도 실패하면 재시도 화면 표시
   const showFailure = () => {
     bridge.reset();
@@ -36,7 +33,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.surface }]}>
       {!failed ? (
         <WebView<WebViewProps>
           key={home + revision}
@@ -78,7 +75,7 @@ export default function HomeScreen() {
           onRenderProcessGone={showFailure}
         />
       ) : (
-        <View style={styles.fallback}>
+        <ScrollView contentContainerStyle={styles.fallback}>
           <Text
             accessibilityRole="header"
             style={[styles.title, { color: colors.text }]}
@@ -90,7 +87,7 @@ export default function HomeScreen() {
             홈을 불러오지 못했습니다.
           </Text>
           <Button label="다시 시도" onPress={() => setFailed(false)} />
-        </View>
+        </ScrollView>
       )}
       {__DEV__ && (
         <View style={styles.action}>
@@ -107,14 +104,14 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   fallback: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: tokens.space,
     padding: tokens.space,
   },
   title: {
-    fontSize: tokens.fontSize * 2,
+    fontSize: tokens.titleSize,
     fontWeight: '700',
     textAlign: 'center',
   },

@@ -1,9 +1,10 @@
+import { usePalette } from '../src/hooks/usePalette';
 import { tokens } from '@fitness/shared';
-import { ScrollView, StyleSheet, Text, useColorScheme } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function TimerScreen() {
-  const colors = useColorScheme() === 'dark' ? tokens.dark : tokens.light;
+  const colors = usePalette();
   return (
     <SafeAreaView
       edges={['left', 'right', 'bottom']}
@@ -29,7 +30,7 @@ const styles = StyleSheet.create({
     padding: tokens.space * 2,
   },
   title: {
-    fontSize: tokens.fontSize * 2,
+    fontSize: tokens.titleSize,
     fontWeight: '700',
     textAlign: 'center',
   },

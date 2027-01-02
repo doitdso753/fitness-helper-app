@@ -4,7 +4,10 @@
     "slug": "fitness-helper",
     "scheme": "local.fitnesshelper.mobile",
     "platforms": ["ios", "android"],
-    "ios": { "bundleIdentifier": "local.fitnesshelper.mobile" },
+    "ios": {
+      "bundleIdentifier": "local.fitnesshelper.mobile",
+      "userInterfaceStyle": "automatic"
+    },
     "android": { "package": "local.fitnesshelper.mobile" },
     "plugins": ["expo-router", "expo-sqlite"]
   }

@@ -10,7 +10,7 @@ main {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 0.75rem;
+  gap: var(--space, 12px);
   padding: max(1.5rem, env(safe-area-inset-top))
     max(1.5rem, env(safe-area-inset-right))
     max(1.5rem, env(safe-area-inset-bottom))
@@ -19,7 +19,59 @@ main {
 
 h1 {
   margin: 0;
-  font-size: 2rem;
+  font-size: var(--titleSize, 2rem);
   letter-spacing: -0.04em;
   text-align: center;
+}
+
+.field,
+.field label {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.control {
+  box-sizing: border-box;
+  min-height: var(--touchSize);
+  max-width: 100%;
+  padding: var(--space);
+  border-radius: var(--radius);
+  font: inherit;
+  line-height: 1.4;
+}
+button.control {
+  min-width: var(--touchSize);
+  border: 0;
+  color: var(--surface);
+  background: var(--rest);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+button.control:active:enabled {
+  background: var(--pressed);
+}
+button.control:disabled {
+  background: var(--muted);
+  opacity: 1;
+}
+input.control {
+  width: 100%;
+  min-width: 0;
+  color: inherit;
+  background: var(--surface);
+  border: var(--focusWidth) solid var(--muted);
+}
+input.control::placeholder,
+input.control:disabled {
+  color: var(--muted);
+  opacity: 1;
+  -webkit-text-fill-color: var(--muted);
+}
+input.control[aria-invalid='true'] {
+  border-color: var(--error);
+}
+[role='alert'] {
+  color: var(--error);
 }

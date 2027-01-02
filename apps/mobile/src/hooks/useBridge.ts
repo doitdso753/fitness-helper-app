@@ -1,5 +1,4 @@
 import { appReady, type Settings } from '@fitness/shared';
-import { useStore } from 'zustand';
 import { settingsStore } from '../stores/settings-store';
 import { settingsChanged } from '../services/settings-service';
 import { useEffect, useRef } from 'react';
@@ -17,7 +16,6 @@ type Reader = () => Promise<Settings>;
 export function useBridge(
   prepare: () => Promise<Reader> = prepareSettingsReader,
 ) {
-  const theme = useStore(settingsStore, (state) => state.settings?.theme);
   const ref = useRef<WebView<WebViewProps>>(null);
   const active = useRef<{ read: Reader | null } | null>(null);
   useEffect(
@@ -61,5 +59,5 @@ export function useBridge(
     // 이동·새로고침 전 시작된 조회 결과가 새 문서로 전달되는 상황 차단
     if (reply && document === active.current) ref.current?.postMessage(reply);
   }
-  return { theme, ref, reset, loaded, onMessage };
+  return { ref, reset, loaded, onMessage };
 }
