@@ -221,3 +221,92 @@ test('001 운동 전 대기 모드 제약과 재실행 시 진행 상태 보존'
     'PREP',
   );
 });
+
+test('TC-M1-06-01 신규 설정으로 휴식 한 번만 실행하고 세트 요청을 거부한다', async (t) => {
+  const { readSettings } =
+    await import('../apps/mobile/src/database/repositories/bridge-repository.ts');
+  const { startTimerSession, transitionSingleRest, timerSummary } =
+    await import('../apps/mobile/src/services/timer-session.ts');
+  const { db, connection } = fixture(t)();
+  await migrate(connection, migration, randomUUID);
+  const { quickTimer } = await readSettings(connection);
+  let now = 1000;
+  const active = startTimerSession(quickTimer, now);
+  assert.equal(active.status, 'ACTIVE');
+  assert.equal(active.phase, 'REST');
+  assert.equal(active.currentSet, null);
+  assert.equal(active.targetCount, null);
+  assert.equal(active.finalRestEnabled, false);
+  assert.equal(active.deadlineMs, 91000);
+  assert.deepEqual(active.interval, {
+    phase: 'REST',
+    setNo: null,
+    plannedMs: 90000,
+    status: 'RUNNING',
+  });
+  function rejectSetCommands(state) {
+    const before = structuredClone(state);
+    const changes = () => db.prepare('SELECT total_changes() AS n').get().n;
+    const count = changes();
+    for (const command of [
+      'GET_SETS',
+      'COMPLETE_SET',
+      'START_SET',
+      'UNDO_SET',
+    ]) {
+      assert.throws(
+        () => transitionSingleRest(state, command, now),
+        /INVALID_STATE/,
+      );
+      assert.deepEqual(state, before);
+    }
+    assert.equal(changes(), count);
+  }
+  rejectSetCommands(active);
+  now += 89999;
+  assert.equal(transitionSingleRest(active, 'REST_DEADLINE', now), active);
+  now++;
+  const ready = transitionSingleRest(active, 'REST_DEADLINE', now);
+  assert.equal(ready.phase, 'READY_TO_FINISH');
+  assert.equal(ready.status, 'ACTIVE');
+  assert.equal(ready.deadlineMs, null);
+  assert.equal(ready.interval.status, 'ELAPSED');
+  assert.equal(ready.interval.endedAtMs, 91000);
+  assert.equal(ready.confirmedCount, 0);
+  assert.equal(ready.elapsedCount, 0);
+  assert.deepEqual(timerSummary(ready, now), { totalMs: 90000 });
+  rejectSetCommands(ready);
+  now += 20000;
+  assert.equal(transitionSingleRest(ready, 'REST_DEADLINE', now), ready);
+  assert.deepEqual(transitionSingleRest(active, 'REST_DEADLINE', now), ready);
+  assert.throws(
+    () => startTimerSession({ ...quickTimer, targetCount: 1 }, now),
+    /VALIDATION_ERROR/,
+  );
+  const work = {
+    ...quickTimer,
+    workMode: 'COUNTDOWN',
+    workDurationMs: 45000,
+    targetCount: 4,
+    finalRestEnabled: true,
+  };
+  for (const prepMode of ['OFF', 'FIRST_ONLY', 'EVERY_SET']) {
+    const session = startTimerSession(
+      { ...work, prepMode, prepDurationMs: prepMode === 'OFF' ? null : 3000 },
+      now,
+    );
+    assert.equal(session.currentSet, 1);
+    assert.equal(session.targetCount, 4);
+    assert.equal(session.interval.setNo, 1);
+    assert.equal(session.phase, prepMode === 'OFF' ? 'WORK' : 'PREP');
+    assert.throws(
+      () => transitionSingleRest(session, 'REST_DEADLINE', now),
+      /INVALID_STATE/,
+    );
+    assert.deepEqual(timerSummary(session, now + 1000), {
+      totalMs: 1000,
+      confirmedCount: 0,
+      elapsedCount: 0,
+    });
+  }
+});

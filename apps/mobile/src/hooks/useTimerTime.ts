@@ -3,6 +3,7 @@ import {
   initialTimeDraftSchema,
   timeDraftSchema,
   defaultRestSeconds,
+  defaultTargetCount,
   timeInputError,
   type TimeDraft,
   type TimerConfig,
@@ -31,6 +32,10 @@ export function useTimerTime(config: TimerConfig) {
   }
   return {
     workSeconds: draft.workSeconds,
+    targetCount:
+      draft.workSeconds === null
+        ? null
+        : (draft.existing?.targetCount ?? defaultTargetCount),
     restSeconds: draft.restSeconds,
     workError,
     restError,

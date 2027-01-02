@@ -61,6 +61,11 @@ export default function TimerScreen() {
                 ? 'OFF'
                 : config.restDurationMs / 1000 + '초'}
             </Text>
+            {config.targetCount !== null && (
+              <Text style={{ color: colors.text, fontSize: tokens.fontSize }}>
+                목표 {config.targetCount}세트
+              </Text>
+            )}
             <Button label="타이머 설정" onPress={() => setEditing(true)} />
           </>
         )}

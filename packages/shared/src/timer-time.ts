@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+export const defaultTargetCount = 4;
 export const timeInputError = '1~86,400 사이의 정수 초를 입력해 주세요.';
 // UI의 빈 문자열과 타이머를 끈 상태(null)를 구분하고 숫자 표기 외 입력 차단
 const secondsSchema = z
@@ -37,7 +38,9 @@ export const timeDraftSchema = z
       workDurationMs: workEnabled ? workSeconds * 1000 : null,
       restEnabled,
       restDurationMs: restEnabled ? restSeconds * 1000 : null,
-      targetCount: workEnabled ? (existing?.targetCount ?? 4) : null,
+      targetCount: workEnabled
+        ? (existing?.targetCount ?? defaultTargetCount)
+        : null,
       finalRestEnabled:
         workEnabled && restEnabled && (existing?.finalRestEnabled ?? true),
       prepMode: workEnabled ? (existing?.prepMode ?? 'OFF') : 'OFF',

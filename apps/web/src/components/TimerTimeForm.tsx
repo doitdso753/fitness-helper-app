@@ -3,6 +3,7 @@ import {
   initialTimeDraftSchema,
   timeDraftSchema,
   defaultRestSeconds,
+  defaultTargetCount,
   timeInputError,
   type TimeDraft,
   type TimerConfig,
@@ -77,6 +78,9 @@ export function TimerTimeForm({
             setDraft({ ...draft, restSeconds: event.currentTarget.value })
           }
         />
+      )}
+      {draft.workSeconds !== null && (
+        <div>목표 {draft.existing?.targetCount ?? defaultTargetCount}세트</div>
       )}
       {modeError && <div role="alert">{modeError}</div>}
       <Button

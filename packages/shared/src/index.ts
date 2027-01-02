@@ -208,4 +208,5 @@ export {
   timeInputError,
   type TimeDraft,
   defaultRestSeconds,
+  defaultTargetCount,
 } from './timer-time.ts';
