@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { TimerConfig } from '@fitness/shared';
 import { applyTheme } from '../src/components/Controls';
-import { WorkTimeForm } from '../src/components/WorkTimeForm';
+import { TimerTimeForm } from '../src/components/TimerTimeForm';
 import { connectNative } from '../src/adapters/native-bridge';
 
 const media = matchMedia('(prefers-color-scheme: dark)');
@@ -14,9 +14,16 @@ function Trial({ config }: { config: TimerConfig }) {
   return (
     <div style={{ padding: 'var(--space)' }}>
       <div>{result}</div>
-      <WorkTimeForm
+      <TimerTimeForm
         config={config}
-        onApply={(next) => setResult('Web ' + (next.workDurationMs ?? 'OFF'))}
+        onApply={(next) =>
+          setResult(
+            'Web ' +
+              (next.workDurationMs ?? 'OFF') +
+              ' / ' +
+              (next.restDurationMs ?? 'OFF'),
+          )
+        }
       />
     </div>
   );

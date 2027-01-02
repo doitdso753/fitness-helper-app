@@ -492,3 +492,72 @@ test('TC-M1-04-01 OFF에 운동 시간이 포함된 Bridge 요청은 쓰기 전�
     0,
   );
 });
+
+test('TC-M1-05-01 설정 변경 시 양쪽 OFF와 휴식 시간 불일치는 DB 쓰기 전에 차단', async (t) => {
+  const { db, read, runner } = fixture(t);
+  const original = await read();
+  for (const [work, rest] of [
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ]) {
+    const quickTimer = {
+      ...original.quickTimer,
+      workMode: work ? 'COUNTDOWN' : 'OFF',
+      workDurationMs: work ? 45000 : null,
+      targetCount: work ? 4 : null,
+      restEnabled: rest,
+      restDurationMs: rest ? 60000 : null,
+      finalRestEnabled: work && rest,
+    };
+    const before = await read();
+    const send = async (value) =>
+      JSON.parse(
+        await dispatchBridge(
+          event({
+            ...request(),
+            type: 'SETTINGS_UPDATE',
+            payload: {
+              theme: before.theme,
+              quickTimer: value,
+              expectedVersion: before.revision,
+              commandId: randomUUID(),
+            },
+          }),
+          read,
+          (payload) =>
+            runner(payload, async ({ quickTimer: q }) => {
+              db.prepare(
+                'UPDATE app_settings SET work_mode=?, work_duration_ms=?,target_count=?,rest_enabled=?,rest_duration_ms=?,final_rest_enabled=?,revision=revision+1 WHERE singleton=1',
+              ).run(
+                q.workMode,
+                q.workDurationMs,
+                q.targetCount,
+                Number(q.restEnabled),
+                q.restDurationMs,
+                Number(q.finalRestEnabled),
+              );
+              return read();
+            }),
+        ),
+      );
+    const changes = () => db.prepare('SELECT total_changes() AS n').get().n;
+    const count = changes();
+    assert.equal(
+      (await send({ ...quickTimer, restDurationMs: rest ? null : 60000 })).error
+        .code,
+      'VALIDATION_ERROR',
+    );
+    assert.equal(changes(), count);
+    const result = await send(quickTimer);
+    if (work || rest) {
+      assert.equal(result.ok, true);
+      assert.deepEqual((await read()).quickTimer, quickTimer);
+    } else {
+      assert.equal(result.error.code, 'VALIDATION_ERROR');
+      assert.equal(changes(), count);
+      assert.deepEqual(await read(), before);
+    }
+  }
+});

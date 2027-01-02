@@ -1,10 +1,10 @@
 import { tokens, type TimerConfig } from '@fitness/shared';
 import { View, Text } from 'react-native';
-import { useWorkTime } from '../hooks/useWorkTime';
+import { useTimerTime } from '../hooks/useTimerTime';
 import { usePalette } from '../hooks/usePalette';
 import { Button, Field } from './Controls';
 
-export function WorkTimeForm({
+export function TimerTimeForm({
   config,
   onApply,
   onCancel,
@@ -13,32 +13,46 @@ export function WorkTimeForm({
   onApply: (next: TimerConfig) => void;
   onCancel?: () => void;
 }) {
-  const form = useWorkTime(config);
+  const form = useTimerTime(config);
   const colors = usePalette();
   return (
     <View style={{ gap: tokens.space }}>
       <Button
         label="운동 타이머"
-        checked={form.seconds !== null}
+        checked={form.workSeconds !== null}
         onPress={form.toggle}
       />
-      {/* 운동 OFF로 입력란이 숨겨져도 운동·휴식 동시 OFF 오류는 별도 표시 */}
-      {form.seconds !== null ? (
+      {form.workSeconds !== null && (
         <Field
           label="운동 시간(초)"
           keyboardType="number-pad"
-          value={form.seconds}
+          value={form.workSeconds}
           onChangeText={form.change}
-          error={form.error}
+          error={form.workError}
         />
-      ) : form.error ? (
+      )}
+      <Button
+        label="휴식 타이머"
+        checked={form.restSeconds !== null}
+        onPress={form.toggleRest}
+      />
+      {form.restSeconds !== null && (
+        <Field
+          label="휴식 시간(초)"
+          keyboardType="number-pad"
+          value={form.restSeconds}
+          onChangeText={form.changeRest}
+          error={form.restError}
+        />
+      )}
+      {form.modeError && (
         <Text accessibilityRole="alert" style={{ color: colors.error }}>
-          {form.error}
+          {form.modeError}
         </Text>
-      ) : null}
+      )}
       <Button
         label="설정 적용"
-        disabled={!!form.error}
+        disabled={form.disabled}
         onPress={() => {
           const next = form.apply();
           if (next) onApply(next);

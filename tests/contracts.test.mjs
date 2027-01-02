@@ -61,15 +61,15 @@ test('TC-M0-08-01 설정 JSON 왕복과 잘못된 입력 거부', () => {
 });
 
 test('TC-M1-04-01 운동 45초와 OFF 초안 정규화 및 Native 원본 DTO 검사', async () => {
-  const { initialWorkDraftSchema, workDraftSchema } =
+  const { initialTimeDraftSchema, timeDraftSchema } =
     await import('../packages/shared/src/index.ts');
   const { validateTimerConfig } =
     await import('../apps/mobile/src/services/timer-config-service.ts');
-  const initial = initialWorkDraftSchema.parse(config);
-  assert.equal(initial.seconds, null);
+  const initial = initialTimeDraftSchema.parse(config);
+  assert.equal(initial.workSeconds, null);
   const on = validateTimerConfig({
     ...config,
-    ...workDraftSchema.parse({ ...initial, seconds: '45' }),
+    ...timeDraftSchema.parse({ ...initial, workSeconds: '45' }),
   });
   assert.equal(on.workMode, 'COUNTDOWN');
   assert.equal(on.workDurationMs, 45000);
@@ -82,12 +82,12 @@ test('TC-M1-04-01 운동 45초와 OFF 초안 정규화 및 Native 원본 DTO 검
     targetCount: 8,
     finalRestEnabled: false,
   };
-  const edit = initialWorkDraftSchema.parse(custom);
-  assert.equal(edit.seconds, '45');
-  assert.deepEqual({ ...custom, ...workDraftSchema.parse(edit) }, custom);
+  const edit = initialTimeDraftSchema.parse(custom);
+  assert.equal(edit.workSeconds, '45');
+  assert.deepEqual({ ...custom, ...timeDraftSchema.parse(edit) }, custom);
   const off = validateTimerConfig({
     ...custom,
-    ...workDraftSchema.parse({ ...edit, seconds: null }),
+    ...timeDraftSchema.parse({ ...edit, workSeconds: null }),
   });
   assert.deepEqual(off, config);
   for (const patch of [
@@ -104,7 +104,7 @@ test('TC-M1-04-01 운동 45초와 OFF 초안 정규화 및 Native 원본 DTO 검
       /VALIDATION_ERROR/,
     );
   }
-  for (const seconds of [
+  for (const workSeconds of [
     '',
     ' ',
     '0',
@@ -119,14 +119,14 @@ test('TC-M1-04-01 운동 45초와 OFF 초안 정규화 및 Native 원본 DTO 검
     undefined,
   ]) {
     assert.equal(
-      workDraftSchema.safeParse({ ...initial, seconds }).success,
+      timeDraftSchema.safeParse({ ...initial, workSeconds }).success,
       false,
     );
   }
-  for (const seconds of ['1', '86400'])
+  for (const workSeconds of ['1', '86400'])
     assert.equal(
-      workDraftSchema.parse({ ...initial, seconds }).workDurationMs,
-      Number(seconds) * 1000,
+      timeDraftSchema.parse({ ...initial, workSeconds }).workDurationMs,
+      Number(workSeconds) * 1000,
     );
   for (const workDurationMs of [0, 1500, 86401000, '45000', null])
     assert.throws(
@@ -136,7 +136,7 @@ test('TC-M1-04-01 운동 45초와 OFF 초안 정규화 및 Native 원본 DTO 검
 });
 
 test('TC-M1-04-01 휴식 OFF에서는 운동을 끈 초안을 적용할 수 없다', async () => {
-  const { initialWorkDraftSchema, workDraftSchema } =
+  const { initialTimeDraftSchema, timeDraftSchema } =
     await import('../packages/shared/src/index.ts');
   const { validateTimerConfig } =
     await import('../apps/mobile/src/services/timer-config-service.ts');
@@ -144,15 +144,73 @@ test('TC-M1-04-01 휴식 OFF에서는 운동을 끈 초안을 적용할 수 없�
     ...config,
     restEnabled: false,
     restDurationMs: null,
-    ...workDraftSchema.parse({ seconds: '45', restEnabled: false }),
+    ...timeDraftSchema.parse({ workSeconds: '45', restSeconds: null }),
   };
   assert.equal(workOnly.finalRestEnabled, false);
-  const draft = initialWorkDraftSchema.parse(workOnly);
-  // 운동 OFF 초안 변환과 휴식까지 꺼진 최종 설정의 거부를 구분해 검증
-  const off = workDraftSchema.parse({ ...draft, seconds: null });
+  const draft = initialTimeDraftSchema.parse(workOnly);
+  assert.equal(
+    timeDraftSchema.safeParse({ ...draft, workSeconds: null }).success,
+    false,
+  );
+  const off = { ...config, restEnabled: false, restDurationMs: null };
   assert.throws(
     () => validateTimerConfig({ ...workOnly, ...off }),
     /VALIDATION_ERROR/,
   );
   assert.equal(workOnly.workDurationMs, 45000);
+});
+
+test('TC-M1-05-01 휴식 초 입력 범위와 세 조합의 Native 재검증', async () => {
+  const { initialTimeDraftSchema, timeDraftSchema, defaultRestSeconds } =
+    await import('../packages/shared/src/index.ts');
+  const { validateTimerConfig } =
+    await import('../apps/mobile/src/services/timer-config-service.ts');
+  const initial = initialTimeDraftSchema.parse(config);
+  assert.equal(initial.restSeconds, '90');
+  assert.equal(defaultRestSeconds, 90);
+  for (const restSeconds of [
+    '',
+    ' ',
+    '0',
+    '1.5',
+    '-1',
+    '1e2',
+    '86401',
+    90,
+    undefined,
+  ]) {
+    assert.equal(
+      timeDraftSchema.safeParse({ ...initial, workSeconds: '45', restSeconds })
+        .success,
+      false,
+    );
+  }
+  for (const workSeconds of [null, '45']) {
+    for (const restSeconds of [null, '1', '60', '86400']) {
+      const draft = { workSeconds, restSeconds };
+      if (workSeconds === null && restSeconds === null) {
+        assert.equal(timeDraftSchema.safeParse(draft).success, false);
+        continue;
+      }
+      const next = validateTimerConfig({
+        ...config,
+        ...timeDraftSchema.parse(draft),
+      });
+      assert.equal(next.workDurationMs, workSeconds ? 45000 : null);
+      assert.equal(
+        next.restDurationMs,
+        restSeconds ? Number(restSeconds) * 1000 : null,
+      );
+      assert.equal(next.restEnabled, restSeconds !== null);
+      assert.equal(next.finalRestEnabled, !!workSeconds && !!restSeconds);
+      assert.deepEqual(
+        timeDraftSchema.parse(initialTimeDraftSchema.parse(next)),
+        timeDraftSchema.parse(draft),
+      );
+      assert.throws(
+        () => validateTimerConfig({ ...next, restEnabled: !next.restEnabled }),
+        /VALIDATION_ERROR/,
+      );
+    }
+  }
 });

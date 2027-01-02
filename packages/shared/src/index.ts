@@ -182,21 +182,30 @@ export const responseSchemas = {
   ]),
 };
 export type InitialData = z.infer<typeof loaded>;
-// 편집 초기에만 기존 운동 설정을 복사해 원본과 초안 분리
-export const initialWorkDraftSchema = timerConfigSchema.transform((config) => ({
-  seconds:
+// 편집 초기에만 기존 시간 설정을 복사해 원본과 초안 분리
+export const initialTimeDraftSchema = timerConfigSchema.transform((config) => ({
+  workSeconds:
     config.workDurationMs === null
       ? null
       : String(config.workDurationMs / 1000),
-  restEnabled: config.restEnabled,
+  restSeconds:
+    config.restDurationMs === null
+      ? null
+      : String(config.restDurationMs / 1000),
   existing:
     config.targetCount === null
       ? undefined
       : {
           targetCount: config.targetCount,
-          finalRestEnabled: config.finalRestEnabled,
+          // 휴식 OFF의 강제 false가 재활성화 시 마지막 휴식 기본값을 덮지 않도록 분리
+          finalRestEnabled: config.restEnabled ? config.finalRestEnabled : true,
           prepMode: config.prepMode,
           prepDurationMs: config.prepDurationMs,
         },
 }));
-export { workDraftSchema, workTimeError, type WorkDraft } from './work-time.ts';
+export {
+  timeDraftSchema,
+  timeInputError,
+  type TimeDraft,
+  defaultRestSeconds,
+} from './timer-time.ts';

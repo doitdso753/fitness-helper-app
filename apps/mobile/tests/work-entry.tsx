@@ -7,7 +7,7 @@ import { tokens } from '@fitness/shared';
 import { useTimerDraft } from '../src/hooks/useTimerDraft';
 import { useBridge } from '../src/hooks/useBridge';
 import { usePalette } from '../src/hooks/usePalette';
-import { WorkTimeForm } from '../src/components/WorkTimeForm';
+import { TimerTimeForm } from '../src/components/TimerTimeForm';
 import { embeddedHome, isHomeRequest } from '../src/navigation/web-home';
 import probe from '../web-build/work.embedded.json';
 
@@ -29,10 +29,15 @@ function Trial() {
         >
           <Text style={{ color: colors.text }}>{result}</Text>
           {config && (
-            <WorkTimeForm
+            <TimerTimeForm
               config={config}
               onApply={(next) =>
-                setResult('Native ' + (next.workDurationMs ?? 'OFF'))
+                setResult(
+                  'Native ' +
+                    (next.workDurationMs ?? 'OFF') +
+                    ' / ' +
+                    (next.restDurationMs ?? 'OFF'),
+                )
               }
             />
           )}

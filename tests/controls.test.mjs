@@ -35,7 +35,7 @@ test('TC-M0-14-01 양 테마의 공통 색상과 크기 토큰', () => {
   assert.notEqual(tokens.light.surface, tokens.dark.surface);
 });
 
-test('TC-M0-14-01 웹 입력 오류·토글·비활성 표시', async (t) => {
+async function setupRenderer(t) {
   const { createServer } = await import(resolveWeb.resolve('vite'));
   const server = await createServer({
     root: fileURLToPath(web),
@@ -44,13 +44,18 @@ test('TC-M0-14-01 웹 입력 오류·토글·비활성 표시', async (t) => {
     optimizeDeps: { noDiscovery: true },
   });
   t.after(() => server.close());
-  const { Field, Button } = await server.ssrLoadModule(
-    '/src/components/Controls.tsx',
-  );
   const { createElement } = resolveWeb('react');
   const { renderToStaticMarkup } = resolveWeb('react-dom/server');
   const render = (component, props) =>
     renderToStaticMarkup(createElement(component, props));
+  return { server, render };
+}
+
+test('TC-M0-14-01 웹 입력 오류·토글·비활성 표시', async (t) => {
+  const { server, render } = await setupRenderer(t);
+  const { Field, Button } = await server.ssrLoadModule(
+    '/src/components/Controls.tsx',
+  );
   const input = render(Field, {
     label: '이름',
     error: '필수',
@@ -99,5 +104,42 @@ test('TC-M1-04-02 양 테마의 컨트롤 대비와 최소 터치 크기', () =>
         role,
       );
     }
+  }
+});
+
+test('TC-M1-05-01 Web 편집 폼은 활성화된 시간만 초 단위로 표시한다', async (t) => {
+  const { server, render } = await setupRenderer(t);
+  const { TimerTimeForm } = await server.ssrLoadModule(
+    '/src/components/TimerTimeForm.tsx',
+  );
+  for (const [work, rest] of [
+    [false, true],
+    [true, false],
+    [true, true],
+  ]) {
+    const html = render(TimerTimeForm, {
+      config: {
+        workMode: work ? 'COUNTDOWN' : 'OFF',
+        workDurationMs: work ? 45000 : null,
+        restEnabled: rest,
+        restDurationMs: rest ? 90000 : null,
+        targetCount: work ? 4 : null,
+        finalRestEnabled: work && rest,
+        prepMode: 'OFF',
+        prepDurationMs: null,
+        notificationSettings: {
+          soundEnabled: true,
+          voiceEnabled: false,
+          vibrationEnabled: true,
+          preAlertSeconds: 0,
+          notificationVolumePercent: 100,
+        },
+      },
+    });
+    assert.equal(html.includes('운동 시간(초)'), work);
+    assert.equal(html.includes('휴식 시간(초)'), rest);
+    assert.equal(html.includes('value="45"'), work);
+    assert.equal(html.includes('value="90"'), rest);
+    assert.doesNotMatch(html, /disabled=""/);
   }
 });

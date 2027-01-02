@@ -52,6 +52,42 @@ class P0SchemaTest(unittest.TestCase):
         self.db.execute('UPDATE timer_sessions SET current_interval_id=? WHERE id=?', (iid, sid))
         return sid,iid
 
+    def test_m1_05_timer_modes(self):
+        # TC-M1-05-01 동일한 설정을 세 테이블에서 각각 독립적으로 검증
+        for work in (False, True):
+            for rest in (False, True):
+                config = dict(WORK if work else BASE, rest_enabled=int(rest),
+                              rest_duration_ms=60000 if rest else None,
+                              final_rest_enabled=int(work and rest))
+                for table in ('app_settings', 'timer_presets', 'timer_sessions'):
+                    with self.subTest(table=table, work=work, rest=rest):
+                        self.db.execute('BEGIN')
+                        try:
+                            def write():
+                                if table == 'app_settings':
+                                    fields = ','.join(key + '=?' for key in config)
+                                    self.db.execute(f'UPDATE app_settings SET {fields} WHERE singleton=1',
+                                                    tuple(config.values()))
+                                elif table == 'timer_presets':
+                                    self.preset(**config)
+                                else:
+                                    self.session(config, deadline_ms=45000 if work else 60000)
+
+                            if not (work or rest):
+                                before = self.db.total_changes
+                                with self.assertRaisesRegex(sqlite3.IntegrityError, 'CHECK constraint failed'):
+                                    write()
+                                self.assertEqual(self.db.total_changes, before)
+                                continue
+                            write()
+                            row = self.db.execute(f"SELECT {','.join(config)} FROM {table}").fetchone()
+                            self.assertEqual(row, tuple(config.values()))
+                            if table == 'timer_sessions':
+                                interval = self.db.execute('SELECT phase,planned_ms FROM timer_intervals').fetchall()
+                                self.assertEqual(interval, [('WORK', 45000)] if work else [('REST', 60000)])
+                        finally:
+                            self.db.rollback()
+
     def test_audit_columns(self):
         # 이벤트 본문은 변경하지 않고 전체 초기화 시 삭제 시각만 기록
         created = {'created_at': ('TEXT', 1)}

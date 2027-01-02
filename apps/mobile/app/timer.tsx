@@ -4,7 +4,7 @@ import { ScrollView, Text, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { usePalette } from '../src/hooks/usePalette';
 import { useTimerDraft } from '../src/hooks/useTimerDraft';
-import { WorkTimeForm } from '../src/components/WorkTimeForm';
+import { TimerTimeForm } from '../src/components/TimerTimeForm';
 import { Button } from '../src/components/Controls';
 
 export default function TimerScreen() {
@@ -38,7 +38,7 @@ export default function TimerScreen() {
         ) : !config ? (
           <ActivityIndicator accessibilityLabel="설정 불러오는 중" />
         ) : editing ? (
-          <WorkTimeForm
+          <TimerTimeForm
             config={config}
             onApply={(next) => {
               // TIMER-02에서 적용한 값은 저장된 빠른 타이머 설정을 유지하고 현재 화면에만 반영
