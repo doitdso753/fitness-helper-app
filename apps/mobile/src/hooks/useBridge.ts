@@ -1,4 +1,5 @@
-import { appReady, type Settings } from '@fitness/shared';
+import { appReady } from '@fitness/shared';
+import type { SettingsReader } from '../types/settings.ts';
 import { settingsStore } from '../stores/settings-store';
 import { settingsChanged } from '../services/settings-service';
 import { useEffect, useRef } from 'react';
@@ -11,13 +12,11 @@ import { dispatchBridge } from '../services/bridge-service';
 import { prepareSettingsReader } from '../services/database-service';
 import { embeddedHome, isHomeRequest } from '../navigation/web-home';
 
-type Reader = () => Promise<Settings>;
-
 export function useBridge(
-  prepare: () => Promise<Reader> = prepareSettingsReader,
+  prepare: () => Promise<SettingsReader> = prepareSettingsReader,
 ) {
   const ref = useRef<WebView<WebViewProps>>(null);
-  const active = useRef<{ read: Reader | null } | null>(null);
+  const active = useRef<{ read: SettingsReader | null } | null>(null);
   useEffect(
     () =>
       settingsStore.subscribe(({ settings }, previous) => {
@@ -33,7 +32,7 @@ export function useBridge(
   async function loaded(url: string) {
     if (!isHomeRequest(embeddedHome, { url }) || active.current) return;
     // 새로고침 전후의 비동기 준비 작업을 구분하기 위해 문서별 객체 생성
-    const document: { read: Reader | null } = { read: null };
+    const document: { read: SettingsReader | null } = { read: null };
     active.current = document;
     try {
       document.read = await prepare();

@@ -1,3 +1,4 @@
+import type { SettingsUpdater } from '../../types/settings.ts';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import {
   settingsSchema,
@@ -40,10 +41,7 @@ export function createMutationRunner(
   digest: (text: string) => Promise<string>,
 ) {
   let tail = Promise.resolve();
-  return (
-    payload: UpdatePayload,
-    save: (payload: UpdatePayload) => Promise<Settings>,
-  ) => {
+  return (payload: UpdatePayload, save: SettingsUpdater) => {
     // 같은 DB 연결에서 트랜잭션이 겹치지 않도록 저장 요청을 접수 순서대로 실행
     const job = tail.then(async () => {
       const type = 'SETTINGS_UPDATE';

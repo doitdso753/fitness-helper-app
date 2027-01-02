@@ -4,9 +4,8 @@ import {
   requestIdSchema,
   responseSchemas,
   type BridgeCode,
-  type Settings,
-  type UpdatePayload,
 } from '@fitness/shared';
+import type { SettingsReader, SettingsUpdater } from '../types/settings.ts';
 import { CommandConflict } from '../database/repositories/bridge-repository.ts';
 import { embeddedHome, isHomeRequest } from '../navigation/web-home.ts';
 
@@ -22,8 +21,8 @@ const messages = {
 
 export async function dispatchBridge(
   event: { url: string; isTopFrame?: boolean; data: string },
-  read: (() => Promise<Settings>) | null,
-  update?: (payload: UpdatePayload) => Promise<Settings>,
+  read: SettingsReader | null,
+  update?: SettingsUpdater,
 ) {
   // 신뢰할 수 없는 문서의 요청은 본문 해석 전에 차단
   if (!isHomeRequest(embeddedHome, event)) return;
