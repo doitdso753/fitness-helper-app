@@ -11,6 +11,33 @@ function restDeadline(config: TimerConfig, setNo: number, workEndMs: number) {
   return workEndMs + config.restDurationMs;
 }
 
+// 수동 완료와 스케줄러 만료에 동일한 휴식 생략 규칙 적용
+export function afterWork(
+  config: TimerConfig,
+  setNo: number,
+  endedAtMs: number,
+) {
+  const deadlineMs = restDeadline(config, setNo, endedAtMs);
+  if (deadlineMs !== null) return { phase: 'REST' as const, deadlineMs };
+  return {
+    phase:
+      setNo === config.targetCount
+        ? ('READY_TO_FINISH' as const)
+        : ('READY' as const),
+    deadlineMs: null,
+  };
+}
+
+// 휴식 전용은 현재·목표 세트가 모두 null이므로 마지막 세트와 동일하게 종료 준비로 전환
+export function afterRest(
+  currentSet: number | null,
+  targetCount: number | null,
+) {
+  return currentSet === targetCount
+    ? ('READY_TO_FINISH' as const)
+    : ('REST_TARGET_REACHED' as const);
+}
+
 // 실행 시각은 호출자가 같은 Clock 기준으로 전달하고 설정은 검증된 복사본만 사용
 export function startTimerSession(input: unknown, startedAtMs: number) {
   const config = validateTimerConfig(input);
@@ -100,7 +127,7 @@ export function transitionWorkEnd(
   if (!manual && nowMs < state.deadlineMs) throw new Error('INVALID_STATE');
   // 수동 완료는 수신 시각, 지연된 자동 만료는 원래 운동 종료 시각에서 휴식 계산
   const endedAtMs = manual ? nowMs : state.deadlineMs;
-  const deadlineMs = restDeadline(state, state.currentSet, endedAtMs);
+  const { phase, deadlineMs } = afterWork(state, state.currentSet, endedAtMs);
   // 자동 경과를 사용자가 확인한 완료 횟수에 포함하지 않도록 구분 집계
   const completed = {
     ...state,
@@ -112,20 +139,17 @@ export function transitionWorkEnd(
       endedAtMs,
     }),
   };
-  // 휴식 생략 시 마지막 세트는 종료 준비로 전환하고 나머지는 다음 세트 수동 시작 대기
+  // 휴식 생략 시 마지막 세트와 다음 세트가 남은 경우를 구분해 후속 상태 반환
   if (deadlineMs === null) {
     return Object.freeze({
       ...completed,
-      phase:
-        state.currentSet === state.targetCount
-          ? ('READY_TO_FINISH' as const)
-          : ('READY' as const),
+      phase,
       deadlineMs: null,
       restDeadlineMs: null,
       interval: null,
     });
   }
-  // 다음 세트를 자동으로 시작하지 않도록 현재 세트 번호로 휴식 구간 생성
+  // 휴식 만료 시 마지막 세트 여부를 판단할 수 있도록 운동 구간의 세트 번호 유지
   return Object.freeze({
     ...completed,
     phase: 'REST' as const,
@@ -142,6 +166,7 @@ export function transitionWorkEnd(
 }
 
 type AfterWork = ReturnType<typeof transitionWorkEnd>;
+// 늦게 도착한 콜백도 원래 만료 시각을 기준으로 휴식 종료 처리
 export function expireSetRest(state: AfterWork, nowMs: number) {
   if (!Number.isSafeInteger(nowMs)) throw new Error('INVALID_TIME');
   if (
@@ -152,10 +177,7 @@ export function expireSetRest(state: AfterWork, nowMs: number) {
     return state;
   return Object.freeze({
     ...state,
-    phase:
-      state.currentSet === state.targetCount
-        ? ('READY_TO_FINISH' as const)
-        : ('REST_TARGET_REACHED' as const),
+    phase: afterRest(state.currentSet, state.targetCount),
     interval: Object.freeze({
       ...state.interval,
       status: 'ELAPSED' as const,

@@ -8,9 +8,9 @@ P0에서는 extended_ms=0을 유지한다. 후속 WK-013은 Native 시계로 만
 
 - 준비 화면은 메모리 draft이며 세션을 아직 저장하지 않는다. START_SESSION 성공 시 최초 활성 세션과 구간을 동시에 생성한다.
 - `status`: ACTIVE, PAUSED, COMPLETED, DISCARDED. `phase`: PREP, WORK, REST, READY(휴식 없이 다음 세트 대기), REST_TARGET_REACHED(휴식 00:00 대기), READY_TO_FINISH. PAUSED는 기존 PREP/WORK/REST phase를 보존한다. 문서 간 WAITING_NEXT_SET는 READY/REST_TARGET_REACHED의 UI 명칭이다.
-- 활성은 ACTIVE 또는 PAUSED(대기 포함)이며 최대 1개. 종료는 COMPLETED(명시적 종료 확인; 조기 종료 포함), DISCARDED(사용자 명시 폐기/데이터 삭제 정책). 세션 종료 후 동일 세션 재개 불가.
+- 활성은 ACTIVE 또는 PAUSED(대기 포함)이며 최대 1개. 종료는 COMPLETED(최종 만료 또는 사용자 종료 확인), DISCARDED(사용자 명시 폐기/데이터 삭제 정책). 세션 종료 후 동일 세션 재개 불가.
 - 운동 OFF: REST 단 한 구간, currentSet/targetCount=null, finalRestEnabled=false, confirmedCount=elapsedCount=0. 세트 명령과 조회 거부. 운동 ON: 1≤currentSet≤targetCount≤100. 수동 완료(confirmedCount)와 자동 경과(elapsedCount) 별도. 현재 세트 번호는 시작한 세트 번호이며 카운트다운 만료만으로 다음 번호 증가 금지.
-- 운동 및 휴식 활성화 시 정수 초 1~86400(제안 범위), 저장 단위 ms. 비활성 시간 null. 양쪽 OFF 불가. 세트 수 기본 4, 마지막 휴식 기본 ON(둘 다 ON인 경우만). 빠른 시작 OFF/REST 90초. 종료 준비는 00:00, 별도의 자동 세션 종료 없음.
+- 운동 및 휴식 활성화 시 정수 초 1~86400(제안 범위), 저장 단위 ms. 비활성 시간 null. 양쪽 OFF 불가. 세트 수 기본 4, 마지막 휴식 기본 ON(둘 다 ON인 경우만). 빠른 시작 OFF/REST 90초. 최종 구간 만료 시 자동 종료.
 - 유효 휴식: 운동 ON이면 restEnabled && (currentSet < targetCount || finalRestEnabled). 운동 OFF에는 이 계산 사용 금지. 모든 설정은 시작 스냅샷에서 읽는다.
 - deadline은 ACTIVE PREP/WORK/REST에만 존재, PAUSED에는 remainingMs>0, 대기/종료에는 둘 다 null. currentIntervalId는 실행/정지 구간에서만 존재. WAIT 상태에서 시간 흐름은 자동 구간 시작을 일으키지 않는다.
 
@@ -30,23 +30,26 @@ stateDiagram-v2
  REST --> WORK: START_SET / 비마지막, 휴식 skip
  READY --> WORK: START_SET
  REST_TARGET_REACHED --> WORK: START_SET
- READY_TO_FINISH --> [*]: FINISH
+ READY_TO_FINISH --> [*]: 최종 만료 시 자동 FINISH 또는 수동 종료 확인
 ```
 
 그림의 START_SET 목적지는 EVERY_SET일 때 PREP다. FIRST_ONLY는 START_SESSION에만 적용한다. PAUSE/RESUME은 PREP/WORK/REST의 status만 바꾼다. 아래 표가 그림보다 우선한다.
+
+[최종 만료](FITNESS_APP_Development_Spec_v3_12.md#구간-만료와-세션-종료-p0)에서 READY_TO_FINISH는 트랜잭션 내부 상태다. 만료 이벤트와 FINISH를 함께 커밋하고 화면에는 완료 결과만 반영한다. 저장 실패 시 두 전이를 모두 롤백한다. 기존 READY_TO_FINISH 세션은 현재 revision의 WORK_DEADLINE 또는 REST_DEADLINE이 확인될 때만 원래 만료 시각으로 종료한다. 수동 완료로 진입한 대기는 유지한다.
 
 | 현재 상태 | 이벤트 | 조건 | 원자적 결과 |
 |---|---|---|---|
 | 미실행 draft | START_SESSION | 유효 config, 활성 없음 | snapshot + ACTIVE + PREP 또는 WORK 또는 REST + 최초 interval + 예약 의도; 운동 ON currentSet=1, OFF null |
 | ACTIVE PREP | PREP_DEADLINE | now≥deadline | PREP ELAPSED, 같은 세트 WORK 시작, 횟수 불변, 원래 deadline 기준으로 복구 |
 | ACTIVE WORK | COMPLETE_SET | 현재 interval 일치, deadline 이전 | WORK CONFIRMED, confirmedCount+1, 아래 분기 |
-| ACTIVE WORK | WORK_DEADLINE | now≥deadline | WORK ELAPSED, elapsedCount+1, 아래 분기 |
-| ACTIVE REST | REST_DEADLINE | now≥deadline | REST ELAPSED, 비마지막 REST_TARGET_REACHED, 그 외 READY_TO_FINISH |
+| ACTIVE WORK | WORK_DEADLINE | now≥deadline | WORK ELAPSED, elapsedCount+1, 아래 분기에서 READY_TO_FINISH 도달 시 자동 FINISH |
+| ACTIVE REST | REST_DEADLINE | now≥deadline | REST ELAPSED, 비마지막 REST_TARGET_REACHED, 그 외 READY_TO_FINISH → 자동 FINISH |
 | ACTIVE REST | START_SET | 운동 ON, 비마지막 | REST SKIPPED, currentSet+1, EVERY_SET이면 PREP, 아니면 WORK 시작 (원자적) |
 | ACTIVE READY/REST_TARGET_REACHED | START_SET | 운동 ON, 비마지막 | currentSet+1, EVERY_SET이면 PREP, 아니면 WORK 시작 |
 | ACTIVE PREP/WORK/REST | PAUSE | deadline 이전 | elapsed checkpoint, remainingMs 저장, PAUSED, 현재 및 예상 후속 알림 취소 |
 | PAUSED PREP/WORK/REST | RESUME | remainingMs>0 | ACTIVE, deadline=now+remainingMs, 예약 재조정 |
 | ACTIVE REST/READY/READY_TO_FINISH | UNDO_SET | 아래 undo 조건 충족 | 마지막 수동 완료 무효화 및 WORK 복원 |
+| ACTIVE READY_TO_FINISH | FINISH | 최종 구간 만료 | 만료와 같은 트랜잭션에서 원래 deadline으로 COMPLETED, 예약 정리 |
 | ACTIVE/PAUSED 전체 | FINISH | 사용자 확인 | 열린 interval CANCELLED, COMPLETED, 종료시각 저장, 모든 예약 취소 |
 | 활성/종료 | RESTORE | 앱 시작/복귀 | 시계 및 DB 일관성 확인, 만료 catch-up, 예약 대조, 저장된 상태 반환 |
 | 그 외 | 모든 변경 명령 | 조건 불충족 | INVALID_STATE, NO write |
@@ -65,7 +68,7 @@ WORK 완료 분기: 유효 휴식→REST, 휴식 없음+비마지막→READY, �
 | PAUSED | 재개 | 종료; 운동 ON일 때만 세트 목록 |
 | READY_TO_FINISH | 종료 | 운동 ON일 때만 세트 목록 |
 
-종료 확인창·세트 목록·뒤로가기에서 시간은 계속 진행한다. Native 타이머 상태 표시만 갱신하고 설정 draft 및 원본 프리셋 저장과 분리. P0는 +30초/추가 세트/자동 다음 세트/스톱워치 금지. P0 세트 목록은 구간 상태와 계획을 투영하여 계산(테이블 추가 금지), 자동 만료와 수동 완료를 다른 라벨로 구분.
+종료 확인창·세트 목록·뒤로가기에서 시간은 계속 진행한다. Native 타이머 상태 표시만 갱신하고 설정 draft 및 원본 프리셋 저장과 분리. P0는 +30초/추가 세트/스톱워치 금지. P0 세트 목록은 구간 상태와 계획을 투영하여 계산(테이블 추가 금지), 자동 만료와 수동 완료를 다른 라벨로 구분.
 
 ## 4. 명령 처리와 경합
 
@@ -85,7 +88,7 @@ WORK 완료 분기: 유효 휴식→REST, 휴식 없음+비마지막→READY, �
 
 Clock 인터페이스는 nowWallMs(), nowMonotonicMs(), continuityToken()을 제공(플랫폼에서 신뢰할 수 없으면 null). 실행 중 같은 monotonic epoch에서는 elapsed를 monotonic 기준으로 계산, wall deadline은 알림 예약/프로세스 복구를 위한 투영이다. 앱 resume/백그라운드 진입, pause, transition에 wall/mono pair 저장. 시각 차이(벽시계와 monotonic 차이 2초 초과, 제안) 감지 시 monotonic이 신뢰되면 남은 시간 보존 및 wall deadline 재계산 후 알림 조정. 시간대 변경만으로 epoch 시간이 바뀌지 않으면 정상 처리.
 
-프로세스 재시작 시 동일 epoch가 확인되면 monotonic 우선, 확인 불가하면 저장된 wall deadline으로 복구하되 역행 시계 또는 신뢰할 수 없는 시각 이상이 발견되면 자동 확정/예약 중단하고 사용자에게 재개 또는 종료 확인(마지막 저장 잔여 기준으로 재개). 일반적인 프로세스 종료/재부팅에서 monotonic 연속성을 확인 못 하는 경우 wall 기반 복구가 근사값임을 문서화. 시계 변경을 모든 상황에서 검출한다고 보장 금지. PAUSED 복구는 remainingMs 그대로. 앱이 늦게 복귀한 경우 WORK 만료 후 최대 해당 REST 만료까지만 catch-up, 다음 운동은 절대 자동 시작 금지. 45s/90s에서 t=65s 복귀→REST 70s, t=140s→REST_TARGET_REACHED 또는 READY_TO_FINISH. 과거 사전/종료 알림을 일괄 재생하지 않는다.
+프로세스 재시작 시 동일 epoch가 확인되면 monotonic 우선, 확인 불가하면 저장된 wall deadline으로 복구하되 역행 시계 또는 신뢰할 수 없는 시각 이상이 발견되면 자동 확정/예약 중단하고 사용자에게 재개 또는 종료 확인(마지막 저장 잔여 기준으로 재개). 일반적인 프로세스 종료/재부팅에서 monotonic 연속성을 확인 못 하는 경우 wall 기반 복구가 근사값임을 문서화. 시계 변경을 모든 상황에서 검출한다고 보장 금지. PAUSED 복구는 remainingMs 그대로. 늦은 복귀 시 45s/90s에서 t=65s 복귀→REST 70s, t=140s→비마지막은 REST_TARGET_REACHED, 마지막 휴식이면 COMPLETED. 과거 사전/종료 알림을 일괄 재생하지 않는다.
 
 ## 6. 알림 outbox
 

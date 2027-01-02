@@ -98,14 +98,9 @@ export default function HomeScreen() {
           <Button label="다시 시도" onPress={() => setFailed(false)} />
         </ScrollView>
       )}
-      {__DEV__ && (
-        <View style={styles.action}>
-          <Button
-            label="타이머 열기"
-            onPress={() => router.navigate('/timer')}
-          />
-        </View>
-      )}
+      <View style={styles.action}>
+        <Button label="타이머 열기" onPress={() => router.navigate('/timer')} />
+      </View>
     </SafeAreaView>
   );
 }

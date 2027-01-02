@@ -1,3 +1,4 @@
+import { useTimerLifecycle } from '../src/hooks/useCountdown';
 import { usePalette } from '../src/hooks/usePalette';
 import { tokens } from '@fitness/shared';
 import { Stack } from 'expo-router';
@@ -10,6 +11,7 @@ export const unstable_settings = { anchor: 'index' };
 
 export default function RootLayout() {
   const { state, retry } = useDatabase();
+  useTimerLifecycle(state === 'ready');
   const colors = usePalette();
   return (
     <SafeAreaProvider>

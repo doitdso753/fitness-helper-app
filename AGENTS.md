@@ -3,7 +3,7 @@
 ## Scope and source of truth
 - 작업 전 기존 repository/하위 AGENTS.md와 `docs/FITNESS_APP_Development_Spec_v3_12.md`, `docs/UI_STORYBOARD_v3_12.md` 전체를 읽는다. P0 제품 정책은 최신 v3.12 본문, UI는 storyboard, 구현 세부는 `docs/TIMER_STATE_MACHINE.md`, `docs/DATABASE.md`, `docs/WEBVIEW_BRIDGE.md` 및 해당 SQL을 따른다. 이전 버전·변경 이력보다 최신 규칙 우선. 충돌 시 임의 구현하지 말고 충돌을 명시하고 해소한 뒤 변경한다.
 - 현재 M0→M1(P0)만 구현. P1~P4 화면/테이블/빈 패키지/서버/외부 API/동기화는 승인 전 생성하지 않는다. 사용자 요청에 없는 새 기능은 만들지 않는다.
-- P0: 휴식 전용(운동 OFF) 단일 countdown, 세트 없음; 운동 ON 1~100세트; 운동 종료→유효 휴식 자동, 다음 세트 수동; 마지막 세트 휴식 ON/OFF(둘 다 ON인 경우만). 무제한, count-up, 실행 중 세트 변경, +30초, 개별 세트 설정 제외. 실제 운동 실적 추론 금지.
+- P0: 휴식 전용(운동 OFF) 단일 countdown, 세트 없음; 운동 ON 1~100세트; 운동 종료→유효 휴식 자동, 다음 세트 수동 시작, 최종 만료 자동 종료, 조기 종료 확인; 마지막 세트 휴식 ON/OFF(둘 다 ON인 경우만). 무제한, count-up, 실행 중 세트 변경, +30초, 개별 세트 설정 제외. 실제 운동 실적 추론 금지.
 
 ## Architecture
 - 단일 private repo, pnpm Workspace; apps/mobile(React Native+Expo, Expo Router), apps/web(React+Vite, React Router), packages/shared(공통 DTO/Zod/상수/토큰만). Layer-based. features/, packages/core/, packages/domain/, 불필요한 패키지 금지. 앱 간 직접 import 금지.

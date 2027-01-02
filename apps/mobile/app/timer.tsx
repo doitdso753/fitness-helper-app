@@ -1,3 +1,4 @@
+import { useCountdown } from '../src/hooks/useCountdown';
 import { useState } from 'react';
 import { tokens } from '@fitness/shared';
 import { ScrollView, Text, ActivityIndicator } from 'react-native';
@@ -7,8 +8,30 @@ import { useTimerDraft } from '../src/hooks/useTimerDraft';
 import { TimerTimeForm } from '../src/components/TimerTimeForm';
 import { Button } from '../src/components/Controls';
 
+const labels = {
+  PREP: '운동 전 대기',
+  WORK: '운동 중',
+  REST: '휴식 중',
+  READY: '다음 세트 대기',
+  REST_TARGET_REACHED: '휴식 종료',
+  READY_TO_FINISH: '종료 준비',
+};
+
+function formatTime(seconds: number) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return (
+    (hours ? pad(hours) + ':' : '') + pad(minutes) + ':' + pad(seconds % 60)
+  );
+}
+
 export default function TimerScreen() {
   const colors = usePalette();
+  const countdown = useCountdown();
+  const { timer } = countdown;
+  // 수동 시작 대기와 일시정지 모두 종료 시각이 없으므로 저장된 잔여 시간으로 구분
+  const paused = timer?.pausedRemainingMs != null;
   const { config, setConfig, failed, plannedSeconds } = useTimerDraft();
   const [editing, setEditing] = useState(false);
   return (
@@ -29,9 +52,69 @@ export default function TimerScreen() {
             color: colors.text,
           }}
         >
-          {editing ? '타이머 설정' : '타이머 준비'}
+          {timer
+            ? paused
+              ? labels[timer.phase] + ' · 일시정지'
+              : labels[timer.phase]
+            : editing
+              ? '타이머 설정'
+              : '타이머 준비'}
         </Text>
-        {failed ? (
+        {!!countdown.error && (
+          <Text accessibilityRole="alert" style={{ color: colors.error }}>
+            {countdown.error}
+          </Text>
+        )}
+        {countdown.loading ? (
+          <ActivityIndicator accessibilityLabel="타이머 확인 중" />
+        ) : countdown.failed ? (
+          <>
+            <Text accessibilityRole="alert" style={{ color: colors.error }}>
+              타이머 상태를 확인하지 못했습니다.
+            </Text>
+            <Button
+              label="다시 시도"
+              disabled={countdown.busy}
+              onPress={countdown.retry}
+            />
+          </>
+        ) : timer ? (
+          <>
+            <Text
+              accessibilityLiveRegion="none"
+              style={{
+                color:
+                  timer.phase === 'WORK'
+                    ? colors.work
+                    : timer.phase === 'REST'
+                      ? colors.rest
+                      : colors.text,
+                fontWeight: '700',
+                fontSize: tokens.titleSize * 1.5,
+                fontVariant: ['tabular-nums'],
+              }}
+            >
+              {formatTime(countdown.seconds)}
+            </Text>
+            {timer.currentSet !== null && (
+              <Text style={{ color: colors.text, fontSize: tokens.fontSize }}>
+                {timer.currentSet} / {timer.config.targetCount}세트
+              </Text>
+            )}
+            {(paused || timer.deadlineMs !== null) && (
+              <Button
+                label={paused ? '재개' : '일시정지'}
+                disabled={countdown.busy}
+                onPress={countdown.togglePause}
+              />
+            )}
+            <Button
+              label="종료"
+              disabled={countdown.busy}
+              onPress={countdown.confirmFinish}
+            />
+          </>
+        ) : failed ? (
           <Text accessibilityRole="alert" style={{ color: colors.error }}>
             설정을 불러오지 못했습니다. 화면을 다시 열어 주세요.
           </Text>
@@ -74,7 +157,16 @@ export default function TimerScreen() {
             <Text style={{ color: colors.text, fontSize: tokens.fontSize }}>
               설정 시간 합계 · {plannedSeconds}초
             </Text>
-            <Button label="타이머 설정" onPress={() => setEditing(true)} />
+            <Button
+              label="타이머 시작"
+              disabled={countdown.busy}
+              onPress={() => countdown.start(config)}
+            />
+            <Button
+              disabled={countdown.busy}
+              label="타이머 설정"
+              onPress={() => setEditing(true)}
+            />
           </>
         )}
       </ScrollView>

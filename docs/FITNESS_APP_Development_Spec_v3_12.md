@@ -100,7 +100,7 @@ P3는 AI 없이 로컬 규칙 기반으로 구현한다. P1 최근 운동/이전
 
 | 운동 | 휴식 | 세트 활성화 | 동작 |
 |---|---|---|---|
-| OFF | ON | 아니오 | 휴식 단일 카운트다운 즉시 시작 → 만료 → 종료 준비 |
+| OFF | ON | 아니오 | 휴식 단일 카운트다운 즉시 시작 → 만료 → 자동 종료 |
 | ON | OFF | 예 | 운동 카운트다운 × 지정 세트, 다음 세트 수동 시작 |
 | ON | ON | 예 | 운동 종료 → 유효 휴식 자동 시작, 다음 세트 수동 시작 |
 | OFF | OFF | 불가 | 저장·실행 거부 |
@@ -115,10 +115,10 @@ P3는 AI 없이 로컬 규칙 기반으로 구현한다. P1 최근 운동/이전
 ### TM-014 · P0 Native 미니 타이머 (TIMER-03)
 - Native Root Layout에 하나만 배치한다. 활성 세션이 있고 전체 실행 화면이 보이지 않을 때 홈/목록/설정 및 WebView 오류 대체 화면에서 표시. 전체 타이머/종료 확인/요약/권한 시스템 화면에서는 중복 노출하지 않는다. 키보드·safe area·하단 탭(P1+) 및 WebView 콘텐츠와 겹치지 않도록 레이아웃 공간을 확보한다. drag/overlay 권한은 불필요.
 - 표시: 프리셋명 또는 타이머, 운동/휴식/일시정지/다음 세트 대기/종료 준비, 남은 시간(대기·종료 준비 00:00), 운동 ON일 때만 현재/목표 세트. 전체 카드는 탭하면 같은 sessionId의 Native 실행 화면으로 복귀. 기본 조작은 실행 중 일시정지, PAUSED 재개만; 대기/종료 준비에서는 복귀만 제공. 종료 및 다음 세트 시작은 전체 화면에서만. P0에서는 +30초/세트 편집/세트 자동 시작 금지.
-- UI 축소/뒤로가기/탭 이동/WebView reload는 세션 종료·일시정지·재생성을 의미하지 않는다. 명시적 종료까지 ACTIVE/PAUSED(READY_TO_FINISH 포함) 유지; COMPLETED/DISCARDED 후 숨김. 동시에 다른 타이머 시작 시 기존 활성 세션 복귀/종료 확인.
+- UI 축소/뒤로가기/탭 이동/WebView reload는 세션 종료·일시정지·재생성을 의미하지 않는다. 최종 만료 또는 명시적 종료까지 ACTIVE/PAUSED(READY_TO_FINISH 포함) 유지; COMPLETED/DISCARDED 후 숨김. 동시에 다른 타이머 시작 시 기존 활성 세션 복귀/종료 확인.
 - Native TimerService + SQLite의 기존 상태를 구독하는 읽기 투영으로 구현. Root와 전체 화면은 같은 sessionId/revision/Clock을 공유하고 동일 Service의 직렬 명령 처리기를 사용한다. 초 단위 표시 갱신만 로컬 계산; 별도 timer 엔진, 별도 DB 테이블/컬럼, 매초 DB 쓰기/Bridge 메시지 금지. 화면 mount/unmount로 스케줄러 시작/종료하지 않는다. 명령 진행 중 해당 버튼 잠금, 실패 시 최신 상태 재조회.
 - 앱 외부 백그라운드/잠금: 미니 타이머는 앱 내부 UI이며 다른 앱 위 floating overlay는 범위 밖이다. OS 로컬 알림 및 기존 deadline 복구 정책을 유지. 백그라운드 JS tick, 상시 알림, 실시간 잠금화면 표시를 보장하지 않으며 iOS Live Activities/Android foreground-service 상시 표시 및 PiP는 별도 검토. foreground 복귀 시 RESTORE 완료 후 mini/full 상태 동기화; 알림 탭은 유효한 세션이면 기존 화면 복귀, 오래된 알림은 홈. 중복 예약 금지.
-- AC: 휴식 전용 90초 중 목록 이동→30초 경과→60초 표시→탭 복귀 동일 sessionId, 운동 ON 상태에서만 세트 표시, mini pause/resume과 full 잔여 일치, WebView reload/실패 및 offline 복구, 휴식 만료 00:00 대기/종료 준비, 종료 후 mini 제거, stale/double tap 및 중복 알림 없음. background 잠금/강제 종료 후 deadline 기반 복구를 iOS/Android 실기기 검증.
+- AC: 휴식 전용 90초 중 목록 이동→30초 경과→60초 표시→탭 복귀 동일 sessionId, 운동 ON 상태에서만 세트 표시, mini pause/resume과 full 잔여 일치, WebView reload/실패 및 offline 복구, 비마지막 휴식 만료 대기 및 최종 만료 자동 종료, 종료 후 mini 제거, stale/double tap 및 중복 알림 없음. background 잠금/강제 종료 후 deadline 기반 복구를 iOS/Android 실기기 검증.
 
 ### P1/P2 Native 타이머 범위
 | 기능 | 구현 | 단계 |
@@ -158,7 +158,7 @@ P3는 AI 없이 로컬 규칙 기반으로 구현한다. P1 최근 운동/이전
 ## 동일 설정 반복 (P0)
 P0는 운동 ON일 때만 세트 수를 지정한다. 목표 세트 수는 정수 1~100, 기본 4. 모든 세트에 공통 시간을 적용하며 마지막 세트 휴식만 별도 선택한다. 운동 OFF이면 target_count=NULL, 현재 세트 번호=NULL, final_rest_enabled=false로 정규화한다. 휴식만 한 번 실행한다. 운동 OFF → ON 전환 시 기본 4세트를 표시하고 휴식 ON이면 마지막 휴식 기본 ON을 적용한다(편집 초안에 값이 남아 있어도 저장 DTO는 정규화). 실행 중 구성 변경 및 무제한 반복 미지원.
 
-- TS-003/005/006(P0): 운동 ON일 때만 현재 세트/목표 수, 수동 완료 수 및 TIMER-08 읽기 전용 목록을 제공한다. 자동 경과와 수동 확인을 구분한다. 마지막 구간 종료 시 READY_TO_FINISH; 목표 초과 시작 차단. 원본 프리셋과 스냅샷을 분리한다.
+- TS-003/005/006(P0): 운동 ON일 때만 현재 세트/목표 수, 수동 완료 수 및 TIMER-08 읽기 전용 목록을 제공한다. 자동 경과와 수동 확인을 구분한다. 마지막 구간 만료 시 자동 종료; 목표 초과 시작 차단. 원본 프리셋과 스냅샷을 분리한다.
 - TS-001/002/004(P1/P2): 개별 세트 설정 및 운동 기록 편집은 기존 단계에서만 제공한다. P0에는 해당 화면·DB·명령을 생성하지 않는다.
 - 공유 Zod/Service/Repository/SQLite 검증: 운동 ON이면 target_count 필수(1~100 정수); 운동 OFF이면 NULL만 허용. 마지막 휴식은 운동·휴식 모두 ON일 때만 유효하다. 둘 다 OFF 거부. START_SET/COMPLETE_SET/UNDO_SET 및 세트 조회는 P0 휴식 전용에서 거부한다. 실행 스냅샷은 고정한다.
 - P0는 timer_presets의 공통 설정과 조건부 target_count, 구간 이벤트만 저장한다. timer_preset_sets 및 timer_session_sets 미생성.
@@ -172,11 +172,17 @@ P0는 운동 ON일 때만 세트 수를 지정한다. 목표 세트 수는 정�
 - DB: P1 session_planned_sets에 work_mode, work_duration_ms, rest_enabled, rest_duration_ms 및 시간 스냅샷을 추가; timer_intervals에 실제 연장 이벤트/시간을 P1 migration으로 추가. P2 routine_planned_sets에 동일 계획 필드 추가. 기존 감사 컬럼 정책 유지. P0 프리셋과 운동/루틴 계획은 별도 관리.
 - AC: 자유 운동의 세트별 30/60초, 45/90초 계획 실행 및 복구; +30초 후 다음 세트 설정 불변; 단독 타이머에서 두 기능 모두 미노출 및 명령 거부; 루틴 수정/삭제 후 과거 기록 보존.
 
+## 구간 만료와 세션 종료 (P0)
+
+운동이 끝나면 유효한 휴식을 먼저 시작한다. 휴식이 있으면 휴식 만료 시점에, 없으면 운동 만료 시점에 아래 규칙을 적용한다.
+
+다음 세트가 남으면 수동 시작을 기다린다. 마지막 구간 또는 휴식 전용 타이머가 만료되면 확인 없이 세션을 자동 종료한다. 조기 종료는 사용자 확인이 필요하다. 자동 경과를 실제 운동 실적으로 기록하지 않는다.
+
 ## 마지막 세트 휴식 정책 (P0 · TM-013)
 - TIMER-02/TIMER-06의 마지막 세트 휴식은 운동·휴식 모두 ON일 때만 `ON / OFF` 표시, 기본 ON. 하나라도 OFF이면 숨김 및 false. 실행 시 스냅샷으로 고정한다.
 - 운동 ON 세트의 유효 휴식 = rest_enabled && (현재 세트 < target_count || final_rest_enabled). 운동 OFF는 독립적인 휴식 1회이므로 이 계산을 적용하지 않는다.
-- 마지막 휴식 OFF 또는 휴식 자체 OFF: 마지막 운동 완료/만료 직후 READY_TO_FINISH; 유효 휴식 ON: 자동 휴식 후 READY_TO_FINISH. 생략한 구간의 알림 생성 금지.
-- 비마지막 다음 세트는 사용자 START_SET으로만 시작. 휴식 도중 다음 세트 시작은 현재 휴식 건너뛰기+명시적 시작을 하나의 명령으로 처리한다. 마지막에는 다음 세트 버튼 없음.
+- 마지막 휴식 OFF 또는 휴식 자체 OFF: 마지막 운동 수동 완료 시 READY_TO_FINISH, 자동 만료 시 종료. 유효 휴식 ON: 마지막 휴식 만료 시 자동 종료. 생략한 구간의 알림 생성 금지.
+- 휴식 도중 다음 세트 시작은 현재 휴식 건너뛰기+명시적 시작을 하나의 명령으로 처리한다. 마지막에는 다음 세트 버튼 없음.
 - 설정 시간 합계: 운동 ON이면 대기 합계 + work_duration_ms × N + (휴식 ON이면 rest_duration_ms × (N-1+final_rest_enabled), 아니면 0); 운동 OFF이면 rest_duration_ms. 수동 대기/정지 시간은 합계에서 제외한다.
 - DB/Bridge: final_rest_enabled/finalRestEnabled 및 조건부 target_count/targetCount를 PRESET_CREATE/UPDATE, SETTINGS_UPDATE, START_SESSION 및 스냅샷에서 검증. auto_repeat/autoRepeat는 제거 유지.
 - 실제 수행할 구간만 알림 예약. 만료와 수동 완료 경쟁은 구간 ID/revision/command ID로 중복 방지. 복구에서 다음 세트 자동 시작 금지.
@@ -188,27 +194,27 @@ P0는 운동 ON일 때만 세트 수를 지정한다. 목표 세트 수는 정�
 
 - **START_SESSION / START_SET**: 운동 ON은 READY → WORK; P0 운동 OFF의 START_SESSION은 READY → REST(단일 구간), START_SET은 거부. 시작 시각·구간 ID·설정 스냅샷 저장(P2 루틴 계획 추가)
 - **COMPLETE_SET**: 운동 ON의 WORK → 타이머 수동 완료 이벤트 확정(P1 실제 운동 세트 저장 추가) → 유효 휴식이면 REST, 아니면 비마지막 READY / 마지막 READY_TO_FINISH
-- **WORK_DEADLINE · TM-012 (P0)**: 운동 COUNTDOWN이 00:00에 도달하면 경과 이벤트를 1회 확정(ELAPSED, 수동 완료 수 불변)하고 유효 휴식이면 자동으로 REST 시작한다. 별도 확인 버튼 없음. 휴식이 없으면 비마지막 READY(수동 시작 대기), 마지막 READY_TO_FINISH. P0 운동 OFF에는 WORK 및 COMPLETE_SET 전이 없음(P1/P2의 수동 운동 세트는 별개).
-- **REST_DEADLINE**: 단일 휴식 또는 마지막 세트는 READY_TO_FINISH; 나머지는 REST_TARGET_REACHED(00:00 대기). 다음 WORK는 명시적 START_SET으로만 시작. P0는 휴식 연장 전이 없음; P1 운동 세션에서만 EXTEND_REST 추가.
-- **PAUSE / RESUME / FINISH**: 이전 phase·잔여 시간 저장/복원; 종료 확인 후 COMPLETED, 모든 알림 취소
+- **WORK_DEADLINE · TM-012 (P0)**: 운동 COUNTDOWN이 00:00에 도달하면 경과 이벤트를 1회 확정(ELAPSED, 수동 완료 수 불변)하고 유효 휴식이면 자동으로 REST 시작한다. 별도 확인 버튼 없음. 휴식이 없으면 다음 세트 시작 전까지 READY로 대기한다. 마지막 운동은 자동 종료한다. P0 운동 OFF에는 WORK 및 COMPLETE_SET 전이 없음(P1/P2의 수동 운동 세트는 별개).
+- **REST_DEADLINE**: 단일 휴식 또는 마지막 휴식은 자동 종료한다. 다음 세트가 남으면 REST_TARGET_REACHED로 대기한다. P0는 휴식 연장 전이 없음; P1 운동 세션에서만 EXTEND_REST 추가.
+- **PAUSE / RESUME / FINISH**: 이전 phase·잔여 시간 저장/복원; 최종 만료 시 자동으로, 조기 종료 시 확인 후 COMPLETED, 모든 알림 취소
 - **RESTORE / UNDO_SET**: DB·시계 기준 복원 및 중복 제거; 마지막 완료 취소 시 연결 휴식 정정(P3 통계 정정)
 
 > ACTIVE/PAUSED/COMPLETED/DISCARDED와 phase를 분리. 구간 ID·command ID·version으로 중복 방지.
 
 ### TM-012 자동 휴식 전환 · 수용 기준
-- 운동 45초/휴식 90초: 비마지막 운동 만료 즉시 휴식 90초 시작. 휴식 만료 후 00:00에서 다음 세트 시작을 기다린다. 마지막은 final_rest_enabled에 따라 휴식 후 또는 즉시 종료 준비.
+- 운동 45초/휴식 90초: 비마지막 운동 만료 즉시 휴식 90초 시작. 휴식 만료 후 00:00에서 다음 세트 수동 시작을 기다린다. 마지막은 final_rest_enabled에 따라 휴식 만료 또는 운동 만료 시 자동 종료.
 - 운동 만료 알림과 휴식 종료 알림은 구간별 1회, 각각 설정된 볼륨/진동/음성 정책 적용. 알림 권한 거부가 상태 전이를 막지 않는다.
 - WORK_DEADLINE과 COMPLETE_SET 경쟁 시 한 트랜잭션으로 한 번만 전환; 구간 ID/revision으로 지연 콜백 무시. 일시정지 중 만료 전환 금지.
-- 자동 휴식 시작 시각은 운동 deadline, 휴식 deadline은 해당 시각 + 설정 휴식 시간. 앱이 늦게 복귀해도 90초를 새로 시작하지 않고 잔여 시간 복원(예: 운동 만료 20초 뒤 복귀 → 70초). 휴식까지 만료했다면 수동 시작 대기 또는 종료 준비로 복원하며 다음 운동을 자동 시작하지 않는다. 실제 백그라운드 JS 실행 및 연속 알림은 OS 지원 범위; 예약 가능 시 운동/휴식 deadline 알림 예약 및 정지·수동 완료·종료 시 재조정.
+- 자동 휴식 시작 시각은 운동 deadline, 휴식 deadline은 해당 시각 + 설정 휴식 시간. 앱이 늦게 복귀해도 90초를 새로 시작하지 않고 잔여 시간 복원(예: 운동 만료 20초 뒤 복귀 → 70초). 휴식까지 만료했다면 다음 세트 수동 대기로 복원하고 목표 도달 시 종료한다. 실제 백그라운드 JS 실행 및 연속 알림은 OS 지원 범위; 예약 가능 시 운동/휴식 deadline 알림 예약 및 정지·수동 완료·종료 시 재조정.
 - 운동 OFF, 휴식 OFF, 마지막 세트, 재실행 및 수동 완료 경쟁을 테스트. P1 운동 실적 자동 생성 금지.
 
 ## 휴식 만료·수용 기준 (P0)
 - TM-004: 운동 ON 세트의 한 세트 끝 → 유효 휴식 자동 시작. 휴식 전용은 시작 버튼으로 바로 REST.
 - TM-005: 휴식 연장은 P1 WK-013으로 이동(P0 미지원).
-- TM-006: 휴식 만료 시 00:00 및 휴식 종료 상태 표시. 운동 ON 비마지막만 다음 세트 수동 시작, 마지막/휴식 전용은 종료 준비.
+- TM-006: 휴식 만료 시 00:00 및 휴식 종료 상태 표시. 운동 ON 비마지막만 다음 세트 수동 시작, 마지막/휴식 전용은 자동 종료.
 - TM-007/008: 일시정지·재개 시 동일 잔여 시간; 건너뛰기·종료 시 예약 알림 취소.
 - TM-009~011: 잠금/복귀/프로세스 재생성 복원; 설정 유지; 만료 중복 방지.
-- AC: 마지막 휴식 설정에 따라 휴식 후 또는 즉시 종료 준비, 목표 횟수 초과 실행 금지, 자동 구간 수와 수동 완료 수 구분. P0에서는 휴식 시간을 추가하는 버튼·설정·명령 없음.
+- AC: 마지막 휴식 설정에 따라 휴식 또는 운동 만료 시 자동 종료, 목표 횟수 초과 실행 금지, 자동 구간 수와 수동 완료 수 구분. P0에서는 휴식 시간을 추가하는 버튼·설정·명령 없음.
 
 ## 알림 및 플랫폼별 처리 (P0)
 운동 및 휴식 목표 도달 시 선택된 소리·진동·음성을 전달한다. 운동 만료 알림은 휴식 자동 시작과 독립적이다.
