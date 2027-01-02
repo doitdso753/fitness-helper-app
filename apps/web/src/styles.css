@@ -75,3 +75,18 @@ input.control[aria-invalid='true'] {
 [role='alert'] {
   color: var(--error);
 }
+
+/* iOS에서 시스템 글자 크기 변경을 반영하도록 Dynamic Type 지원 글꼴 적용 */
+@supports (font: -apple-system-body) {
+  html {
+    font: -apple-system-body;
+  }
+}
+body {
+  overflow-wrap: anywhere;
+}
+.control:focus-visible,
+input.control:focus {
+  outline: var(--focusWidth) solid var(--work);
+  outline-offset: 2px;
+}

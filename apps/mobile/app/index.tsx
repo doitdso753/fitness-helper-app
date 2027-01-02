@@ -2,7 +2,13 @@ import { usePalette } from '../src/hooks/usePalette';
 import { tokens } from '@fitness/shared';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View, ScrollView } from 'react-native';
+import {
+  useWindowDimensions,
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewProps } from 'react-native-webview';
 import { useBridge } from '../src/hooks/useBridge';
@@ -18,6 +24,7 @@ const developmentHome =
 const localSource = { html: embedded.html, baseUrl: embeddedHome };
 
 export default function HomeScreen() {
+  const { fontScale } = useWindowDimensions();
   const bridge = useBridge();
   const router = useRouter();
   const [home, setHome] = useState(developmentHome ?? embeddedHome);
@@ -38,6 +45,8 @@ export default function HomeScreen() {
         <WebView<WebViewProps>
           key={home + revision}
           ref={bridge.ref}
+          // Android WebView에서 시스템 글자 배율을 백분율로 반영
+          textZoom={Math.round(fontScale * 100)}
           // 개발 서버에 네이티브 통신 채널이 노출되지 않도록 내장 홈에서만 연결
           onMessage={local ? bridge.onMessage : undefined}
           onLoad={({ nativeEvent }) => {

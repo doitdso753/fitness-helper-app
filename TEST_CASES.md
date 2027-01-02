@@ -2,7 +2,7 @@
 
 [진척 현황](PROGRESS.md) · [작업과 완료 기준](TASKS.md) · [상태 전이](docs/TIMER_STATE_MACHINE.md) · [DB 제약](docs/DATABASE.md) · [Bridge v1](docs/WEBVIEW_BRIDGE.md)
 
-**v3.12-S2 · 2027-01-02**　전체 73건 중 28건 통과, 0건 차단, 45건 미실행.
+**v3.12-S2 · 2027-01-02**　전체 73건 중 29건 통과, 0건 차단, 44건 미실행.
 
 ## 실행 및 판정 방법
 
@@ -157,7 +157,7 @@ EXPO_PUBLIC_MIGRATION_RUN="android-$(date +%s)" ENTRY_FILE=tests/migration-entry
 | 케이스 ID | 유형 | 실행 절차 | 기대 결과 | 결과·근거 |
 | --- | --- | --- | --- | --- |
 | TC-M1-04-01 | 단위 | 휴식 ON에서 운동을 45초로 켰다가 끈다. OFF인 DTO에 시간을 강제로 넣어 전송한다. | ON은 45000ms, OFF 초안은 null이며 세트 설정도 제거된다. 모순된 DTO는 거부된다. | [통과 R-027](#r-027) |
-| TC-M1-04-02 | 양 OS | 글자를 확대하고 양 테마에서 Native·WebView 공통 컨트롤을 조작한다. 자동 검사와 화면 검증 결과를 기록한다. | 문구 잘림 없이 터치 영역(iOS 44pt·Android 48dp 이상)과 글자 대비 4.5 이상을 충족한다. 오류 설명과 해제, 스위치 전환, 비활성 실행 차단 및 초점 표시가 정상이다. | 미실행 |
+| TC-M1-04-02 | 양 OS | 글자를 확대하고 양 테마에서 Native·WebView 공통 컨트롤을 조작한다. 자동 검사와 화면 검증 결과를 기록한다. | 문구 잘림 없이 터치 영역(iOS 44pt·Android 48dp 이상)과 글자 대비 4.5 이상을 충족한다. 오류 설명과 해제, 스위치 전환, 비활성 실행 차단 및 초점 표시가 정상이다. | [통과 R-028](#r-028) |
 | TC-M1-05-01 | 통합 | 운동/휴식 조합 네 가지를 설정 저장, 프리셋 저장, 시작에 각각 적용한다. | 양쪽 OFF는 세 경로 모두 실패하고 DB 변경이 없다. 나머지는 활성화한 시간만 사용한다. | 미실행 |
 | TC-M1-06-01 | 통합 | 운동 OFF로 휴식 90초를 시작하고 세트 조회·완료·시작 명령을 보낸 뒤 만료시킨다. | 현재·목표 세트는 null이다. 세트 명령은 거부되고 REST 한 번 후 종료 준비가 된다. | 미실행 |
 | TC-M1-07-01 | 단위 | 기본값과 0, 1, 4, 100, 101, 1.5, null을 검증하고 시작 후 설정을 바꿔 본다. | 1·4·100만 유효하다. 기존 세션의 목표와 세트별 시간은 바뀌지 않는다. | 미실행 |
@@ -497,3 +497,12 @@ fc74379의 일반 Release 코드를 기존 DB와 분리된 식별자 `local.fitn
 - [계약 시험](tests/contracts.test.mjs)에서 휴식 90초를 유지하며 운동 45초를 45000ms로 변환했다. 기존 세트 수·마지막 휴식·운동 전 대기는 시간만 편집할 때 보존하고 OFF에서는 각각 null·false·OFF/null로 초기화했다. 휴식 OFF에서 운동까지 끈 초안은 적용을 거부했다.
 - 1초와 86400초는 허용하고 빈 값·소수·범위 초과·지수 표기와 모순된 DTO는 거부했다. [Bridge 시험](tests/bridge.test.mjs)에서 운동 OFF에 시간이 남은 요청은 쓰기 전에 거부했다.
 - TIMER-02의 적용은 화면 내 임시 설정에 한정한다. TIMER-06의 운동 입력 폼은 시험 진입점에서 확인하며 프리셋 저장과 편집 화면 연결은 M1-03에서 진행한다.
+
+<a id="r-028"></a>
+### R-028 · 2027-01-02 · TC-M1-04-02 공통 컨트롤 접근성
+
+- `pnpm check:ci`에서 타입·린트, Node 31건, Python SQLite 15건, 내장 웹 자산 1건 통과. `pnpm build:web`, `pnpm format:check` 통과. [컨트롤 시험](tests/controls.test.mjs)에서 양 테마의 글자 대비 4.5 이상과 최소 크기 토큰 48 이상, 오류 설명 연결·해제, 스위치 상태, 비활성 마크업을 확인했다.
+- `node scripts/bundle-bridge-probe.mjs --work`로 [Web 시험 폼](apps/web/tests/work-probe.tsx)을 내장하고 [Native 시험 진입점](apps/mobile/tests/work-entry.tsx)을 별도 식별자 `local.fitnesshelper.mobile.m104`로 실행했다. 두 폼 모두 SQLite에서 읽은 설정을 사용한다. 일반 앱 홈에 시험 화면은 포함하지 않는다.
+- iPhone 18 Pro 시뮬레이터 iOS 27.3, Release 앱 복사본에 Expo export:embed와 Hermes로 만든 번들을 적용했다. Dynamic Type XXXL, 라이트·다크에서 XCUITest로 조작하고 각 8장씩 확인했다. 스위치와 적용 버튼 높이는 Native 50pt, WebView 57.1pt였다. 오류와 사용 불가 문구가 줄바꿈되어 보였고 빈 값으로 적용되지 않았다. 입력 초점 표시, 45초 입력 후 오류 해제, 두 폼 모두 45000ms 적용과 OFF 복귀를 확인했다.
+- Medium Phone 에뮬레이터 Android 17, arm64-v8a Release, 글자 배율 1.3, 420dpi에서 adb로 라이트·다크 각각 조작했다. Native와 WebView에서 빈 값 오류·비활성 적용 차단, 입력 초점 테두리, 45초 입력 시 오류 해제와 45000ms 적용, OFF 전환과 적용을 확인했다. 두 폼의 버튼 높이는 화면에서 약 142px(54dp)이며 Native 접근성 트리에서도 스위치 선택 상태, 오류 설명과 버튼 비활성 상태를 확인했다.
+- 양쪽 시험 후 테마를 복원했다. 화면 및 조작 증빙은 로컬 `.tools/m104/`의 `re-light-images`, `re-dark-images`, `re-yes-*.png`, `re-no-*.png`에 남겼다. VoiceOver·TalkBack 실제 낭독과 화면 전환 시 초점 복귀는 이번 판정에서 제외했다. 각각 M1-25와 M1-15에서 확인한다.

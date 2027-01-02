@@ -1,6 +1,8 @@
 import { tokens } from '@fitness/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  AccessibilityInfo,
+  Platform,
   Pressable,
   Text,
   TextInput,
@@ -21,15 +23,22 @@ export function Button({
   onPress: () => void;
 }) {
   const colors = usePalette();
+  const [focused, setFocused] = useState(false);
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      accessibilityRole={checked === undefined ? 'button' : 'switch'}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, checked }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={disabled ? undefined : onPress}
       style={({ pressed }) => ({
         minHeight: tokens.touchSize,
         minWidth: tokens.touchSize,
+        outlineWidth: focused && !disabled ? tokens.focusWidth : 0,
+        outlineOffset: 2,
+        outlineColor: colors.work,
         maxWidth: '100%',
         padding: tokens.space,
         justifyContent: 'center',
@@ -68,18 +77,28 @@ export function Field({
 }: Omit<TextInputProps, 'style'> & { label: string; error?: string }) {
   const colors = usePalette();
   const [focused, setFocused] = useState(false);
+  // Android의 실시간 영역과 중복되지 않도록 iOS에서만 새 오류 안내
+  useEffect(() => {
+    if (Platform.OS === 'ios' && error)
+      AccessibilityInfo.announceForAccessibility(error);
+  }, [error]);
   const disabled = !editable || !!readOnly;
   return (
     <View style={{ gap: tokens.gap }}>
-      <Text style={{ color: colors.text, fontSize: tokens.fontSize }}>
+      <Text
+        // 입력란의 접근성 레이블과 화면 제목이 중복 낭독되지 않도록 별도 탐색 제외
+        accessible={false}
+        importantForAccessibility="no"
+        style={{ color: colors.text, fontSize: tokens.fontSize }}
+      >
         {label}
         {disabled ? ' (사용 불가)' : ''}
       </Text>
       <TextInput
         {...props}
         editable={!disabled}
-        accessibilityLabel={label}
-        accessibilityHint={error}
+        accessibilityLabel={error ? label + ', 오류, ' + error : label}
+        accessibilityState={{ ...props.accessibilityState, disabled }}
         placeholderTextColor={colors.muted}
         onFocus={(event) => {
           setFocused(true);
@@ -97,16 +116,17 @@ export function Field({
           fontSize: tokens.fontSize,
           borderRadius: tokens.radius,
           borderWidth: tokens.focusWidth,
-          borderColor: error
-            ? colors.error
-            : focused
-              ? colors.work
+          borderColor: focused
+            ? colors.work
+            : error
+              ? colors.error
               : colors.muted,
         }}
       />
       {error && (
         <Text
-          accessibilityRole="alert"
+          accessible={false}
+          accessibilityLiveRegion="polite"
           style={{ color: colors.error, fontSize: tokens.fontSize }}
         >
           오류 · {error}

@@ -12,10 +12,14 @@ export function Button({
       type="button"
       {...props}
       className={['control', props.className].filter(Boolean).join(' ')}
+      role={checked === undefined ? props.role : 'switch'}
+      aria-checked={checked}
       disabled={disabled}
     >
       {children}
-      {checked === undefined ? '' : checked ? ' · ON' : ' · OFF'}
+      {checked !== undefined && (
+        <span aria-hidden="true">{checked ? ' · ON' : ' · OFF'}</span>
+      )}
       {disabled ? ' (사용 불가)' : ''}
     </button>
   );
@@ -36,7 +40,12 @@ export function Field({
           {...props}
           className={['control', props.className].filter(Boolean).join(' ')}
           aria-invalid={!!error}
-          aria-describedby={error ? errorId : undefined}
+          // 기존 도움말 연결을 유지하고 오류가 있는 동안에만 오류 설명 추가
+          aria-describedby={
+            [props['aria-describedby'], error && errorId]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
         />
       </label>
       {error && (
