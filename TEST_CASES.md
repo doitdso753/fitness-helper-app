@@ -2,7 +2,7 @@
 
 [진척 현황](PROGRESS.md) · [작업과 완료 기준](TASKS.md) · [상태 전이](docs/TIMER_STATE_MACHINE.md) · [DB 제약](docs/DATABASE.md) · [Bridge v1](docs/WEBVIEW_BRIDGE.md)
 
-**v3.12-S2 · 2027-01-02**　전체 73건 중 25건 통과, 0건 차단, 48건 미실행.
+**v3.12-S2 · 2027-01-02**　전체 73건 중 27건 통과, 0건 차단, 46건 미실행.
 
 ## 실행 및 판정 방법
 
@@ -117,8 +117,8 @@ python3 tests/verify_p0_sql.py
 | TC-M0-12-02 | 통합 | 별도 시험 DB에서 이행 중 실패를 주입한다. 미확인 구버전 스키마 사본으로도 시작한다. | 실패한 변경은 롤백된다. 미확인 DB는 삭제하거나 초기화하지 않고 보존 이행 필요성을 보고한다. | [통과 R-018](#r-018) |
 | TC-M0-13-01 | 통합 | 설정 저장 후 이벤트 중복·유실을 각각 재현하고 WebView를 다시 연다. | 커밋된 최신값을 재조회한다. 웹 저장소에 업무 데이터가 없고 초 단위 Bridge 메시지가 없다. | [통과 R-021](#r-021) |
 | TC-M0-14-01 | 단위 | 공통 디자인 토큰과 웹 입력·버튼의 상태별 표시를 확인한다. | 양 테마의 색상·크기 토큰이 유효하고 오류·ON/OFF·사용 불가 문구가 상태에 맞게 표시된다. | [통과 R-024](#r-024) |
-| TC-M0-15-01 | 환경 | 새 체크아웃에서 잠금 설치, 루트 검사 4종과 SQL 테스트를 실행하고 빌드 로그를 남긴다. | 설치·타입·린트·단위 테스트·웹 빌드·SQL 모두 성공한다. | 미실행 |
-| TC-M0-15-02 | 양 OS | iOS·Android 빌드를 각각 설치해 오프라인 첫 실행 → 내장 웹 → 설정 조회 → 재실행한다. | 플랫폼별 빌드 번호와 결과가 있고 개발 서버 없이 웹·Bridge·SQLite가 연결된다. | 미실행 |
+| TC-M0-15-01 | 환경 | 새 체크아웃에서 잠금 설치, 루트 검사 4종과 SQL 테스트를 실행하고 빌드 로그를 남긴다. | 설치·타입·린트·단위 테스트·웹 빌드·SQL 모두 성공한다. | [통과 R-025](#r-025) |
+| TC-M0-15-02 | 양 OS | iOS·Android 빌드를 각각 설치해 오프라인 첫 실행 → 내장 웹 → 설정 조회 → 재실행한다. | 플랫폼별 빌드 번호와 결과가 있고 개발 서버 없이 웹·Bridge·SQLite가 연결된다. | [통과 R-026](#r-026) |
 
 <a id="m0-12-run"></a>
 
@@ -465,3 +465,28 @@ Fitness Helper Debug(local.fitnesshelper.mobile), Expo SDK 58. [실행 절차](#
 
 - pnpm run check:ci에서 타입·린트, Node 27건(공통 토큰과 웹 컨트롤 표시 2건 포함), Python SQLite 15건, 웹 자산 1건 통과. pnpm build:web과 pnpm format:check 통과.
 - 이번 변경 후 양 OS 앱 빌드와 기기 시험은 재실행하지 않았다. TC-M1-04-02, TC-M1-15-02, TC-M1-25-04는 미실행이다.
+
+<a id="r-025"></a>
+
+### R-025 · 2027-01-02 · TC-M0-15-01 통과
+
+- fc74379를 `git clone --no-local`로 새로 체크아웃했다. Node 24.11.1, pnpm 10.34.10. 첫 오프라인 설치는 격리 캐시에 @types/node가 없어 실패했다. 두 번째 새 체크아웃에서 사용자 pnpm 캐시를 지정하고 `pnpm install --frozen-lockfile`을 오프라인으로 완료했다.
+- `pnpm typecheck`, `pnpm lint`, `pnpm test`(Node 27건, Python SQLite 15건), `pnpm build:web`(웹 자산 1건), `python3 tests/verify_p0_sql.py`(15건) 모두 통과했다.
+- `pnpm run check:ci`, `pnpm format:check`, `docker compose build web` 성공. `pnpm test:ci`의 임시 저장소에서 정상 0, 의도한 TS2322 오류 2, 복구 0을 확인했다. GitHub Actions 호스팅 실행은 확인하지 않았다.
+- 로컬 로그는 원본 작업 폴더의 `.tools/m15/clean.log`(첫 설치), `clean2.log`(재시도와 검사), `docker.log`에 보관했다.
+
+<a id="r-026"></a>
+
+### R-026 · 2027-01-02 · TC-M0-15-02 양 OS 통과
+
+fc74379의 일반 Release 코드를 기존 DB와 분리된 식별자 `local.fitnesshelper.mobile.m15check`로 설치했다. Metro·Vite 포트 8081·5173에서 수신 중인 서버가 없음을 확인했다. 각 가상 기기에서 네트워크 차단 중 첫 실행과 프로세스 종료 후 재실행을 확인했다.
+
+| 환경 | 빌드 | 오프라인 결과 |
+| --- | --- | --- |
+| iPhone 18 Pro 시뮬레이터 · iOS 27.3 | xcodebuild Release 1.0.0 (1), 앱 복사본의 식별자 변경 후 임시 서명 | 첫 실행과 재실행 모두 내장 홈 표시. 매 종료 후 읽기 전용 검사에서 user_version 1, 활성 설정 1행, revision 0, 무결성 ok, 외래 키 위반 0건 |
+| Medium Phone 에뮬레이터 · Android 17 API 37 | Gradle :app:assembleRelease arm64-v8a 1.0.0 (1), 시험 식별자 접미사 및 디버그 서명 | 비행기 모드, Wi-Fi 꺼짐, 기본 네트워크 없음. 두 번 모두 COLD, 내장 홈 표시. SQLite는 설정 조회 경로로 확인했으며 DB 파일 직접 검사는 하지 않았다. |
+
+- 설정 조회는 화면에 노출되지 않아 별도 진단 사본으로 확인했다. 임시 체크아웃의 Web AppShell에 실제 설정 응답의 revision 표시만 추가하고 각 시험 앱을 데이터 유지 상태로 업데이트했다. 세 번째 오프라인 실행에서 양쪽 모두 `SETTINGS_GET OK rev=0`과 내장 홈을 확인했다. 진단용 Hermes 컴파일러 경로가 두 버전으로 확장돼 처음에는 실패했고 설치된 React Native가 지정한 버전으로 재시도했다.
+- iOS는 [네트워크 차단 방식](docs/ADR-m0-09-ios-offline.md)을 사용했다. 차단 전 별도 시뮬레이터 HTTPS 요청은 200, 차단 시작·종료 시 NWPathMonitor는 unsatisfied, HTTP 응답 없음 및 -1009였다. Wi-Fi 복원 직후에는 -1009가 지속됐고 재확인 시 satisfied·200이었다. Android도 비행기 모드 해제 후 Wi-Fi와 기본 네트워크 복귀를 확인했다. 양쪽 시험 앱만 제거했다.
+- 로컬 증빙은 `.tools/m15/`의 `xcode.log`, `gradle.log`, `i1.png`~`i3.png`, `a1.png`~`a3.png`에 보관했다. 일반 설치 앱과 실기기는 변경하지 않았다. 실기기 출시 검증은 M1-25에서 진행한다.
+- 시험 종료 후 일반 Android Release APK를 다시 빌드하고 applicationId가 `local.fitnesshelper.mobile`임을 확인했다. 빌드 로그는 `.tools/m15/normal.log`에 남겼다.
