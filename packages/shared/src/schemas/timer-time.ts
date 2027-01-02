@@ -1,7 +1,29 @@
 import { z } from 'zod';
+import { defaultTargetCount } from '../constants/timer.ts';
+import { timerConfigSchema } from './timer.ts';
 
-export const defaultTargetCount = 4;
-export const timeInputError = '1~86,400 사이의 정수 초를 입력해 주세요.';
+// 편집 초기에만 기존 시간 설정을 복사해 원본과 초안 분리
+export const initialTimeDraftSchema = timerConfigSchema.transform((config) => ({
+  workSeconds:
+    config.workDurationMs === null
+      ? null
+      : String(config.workDurationMs / 1000),
+  restSeconds:
+    config.restDurationMs === null
+      ? null
+      : String(config.restDurationMs / 1000),
+  existing:
+    config.targetCount === null
+      ? undefined
+      : {
+          targetCount: config.targetCount,
+          // 휴식 OFF의 강제 false가 재활성화 시 마지막 휴식 기본값을 덮지 않도록 분리
+          finalRestEnabled: config.restEnabled ? config.finalRestEnabled : true,
+          prepMode: config.prepMode,
+          prepDurationMs: config.prepDurationMs,
+        },
+}));
+
 // UI의 빈 문자열과 타이머를 끈 상태(null)를 구분하고 숫자 표기 외 입력 차단
 const secondsSchema = z
   .string()
@@ -48,4 +70,3 @@ export const timeDraftSchema = z
     };
   });
 export type TimeDraft = z.input<typeof timeDraftSchema>;
-export const defaultRestSeconds = 90;

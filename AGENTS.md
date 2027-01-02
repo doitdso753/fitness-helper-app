@@ -31,6 +31,14 @@
 - 외부 의존성은 필요성/라이선스/호환성을 확인, secret/사용자 데이터/서명키를 커밋하지 않는다. 환경값 예제는 비밀 없는 `.env.example`. 디버그 로그에서 전체 데이터/민감값 출력 금지.
 - 기존 사용자 변경 보존, destructive git/reset 금지. 코드와 관련 문서/테스트를 함께 수정. 명세 변경은 사용자 승인 및 ADR 기록. 임의로 버전 번호를 올리거나 요구를 확대하지 않는다.
 
+### 타입 관리 기준
+
+- 두 개 이상의 모듈에서 같은 의미로 사용하는 앱 전용 타입은 각각 `apps/mobile/src/types/`, `apps/web/src/types/`에 둔다. 두 앱이 실제로 공유하는 순수 타입만 `packages/shared/src/types/`에 둔다. 사용할 파일이 생길 때 폴더를 만든다.
+- 단일 모듈 전용 타입과 컴포넌트 Props는 구현 파일에 둔다. DB 행 타입은 해당 Repository에 두고 여러 Repository에서 공유할 때만 Mobile의 `src/database/types/`로 분리한다.
+- 공유 DTO는 `packages/shared/src/schemas/`, Bridge 요청·응답·이벤트와 오류 계약은 `contracts/`에서 Zod 스키마와 함께 관리한다. 출력은 `z.infer`, 변환 전 입력은 `z.input`으로 추론하며 동일한 구조를 별도로 선언하지 않는다.
+- 공유 상수는 `constants/`, 디자인 토큰은 `design-tokens/`에 둔다. `packages/shared/src/index.ts`는 공개 항목만 재내보내고 내부 모듈은 필요한 파일을 직접 참조한다.
+- 타입 파일명은 kebab-case, 타입명은 PascalCase를 사용한다. 타입 전용 참조는 `import type` 또는 혼합 import의 `type` 지정자를 사용한다.
+
 ### 주석 작성 규칙
 
 - 주요 기능에서 코드만으로 의도를 파악하기 어려운 부분은 해당 코드 바로 위에 한국어 명사형 주석을 작성한다. 문장은 `검증`, `차단`, `복구`, `갱신` 등으로 간결하게 끝낸다.

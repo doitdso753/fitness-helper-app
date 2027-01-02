@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  defaultRestSeconds,
+  defaultTargetCount,
+  initialTimeDraftSchema,
+  timeDraftSchema,
   settingsSchema,
   settingsRequestSchema,
 } from '../packages/shared/src/index.ts';
@@ -61,8 +65,6 @@ test('TC-M0-08-01 설정 JSON 왕복과 잘못된 입력 거부', () => {
 });
 
 test('TC-M1-04-01 운동 45초와 OFF 초안 정규화 및 Native 원본 DTO 검사', async () => {
-  const { initialTimeDraftSchema, timeDraftSchema } =
-    await import('../packages/shared/src/index.ts');
   const { validateTimerConfig } =
     await import('../apps/mobile/src/services/timer-config-service.ts');
   const initial = initialTimeDraftSchema.parse(config);
@@ -73,7 +75,8 @@ test('TC-M1-04-01 운동 45초와 OFF 초안 정규화 및 Native 원본 DTO 검
   });
   assert.equal(on.workMode, 'COUNTDOWN');
   assert.equal(on.workDurationMs, 45000);
-  assert.equal(on.targetCount, 4);
+  assert.equal(defaultTargetCount, 4);
+  assert.equal(on.targetCount, defaultTargetCount);
   assert.equal(on.finalRestEnabled, true);
   const custom = {
     ...on,
@@ -136,8 +139,6 @@ test('TC-M1-04-01 운동 45초와 OFF 초안 정규화 및 Native 원본 DTO 검
 });
 
 test('TC-M1-04-01 휴식 OFF에서는 운동을 끈 초안을 적용할 수 없다', async () => {
-  const { initialTimeDraftSchema, timeDraftSchema } =
-    await import('../packages/shared/src/index.ts');
   const { validateTimerConfig } =
     await import('../apps/mobile/src/services/timer-config-service.ts');
   const workOnly = {
@@ -161,8 +162,6 @@ test('TC-M1-04-01 휴식 OFF에서는 운동을 끈 초안을 적용할 수 없�
 });
 
 test('TC-M1-05-01 휴식 초 입력 범위와 세 조합의 Native 재검증', async () => {
-  const { initialTimeDraftSchema, timeDraftSchema, defaultRestSeconds } =
-    await import('../packages/shared/src/index.ts');
   const { validateTimerConfig } =
     await import('../apps/mobile/src/services/timer-config-service.ts');
   const initial = initialTimeDraftSchema.parse(config);
