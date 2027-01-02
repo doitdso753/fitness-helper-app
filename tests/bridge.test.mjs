@@ -458,3 +458,37 @@ test('TC-M0-13-01 최초 조회 도중 커밋된 변경을 이전 응답으로 �
   bridge.dispose();
   client.clear();
 });
+
+test('TC-M1-04-01 OFF에 운동 시간이 포함된 Bridge 요청은 쓰기 전에 거부한다', async (t) => {
+  const { read, db } = fixture(t);
+  const settings = await read();
+  let calls = 0;
+  const response = await dispatchBridge(
+    event({
+      ...request(),
+      type: 'SETTINGS_UPDATE',
+      payload: {
+        theme: settings.theme,
+        quickTimer: {
+          ...settings.quickTimer,
+          workMode: 'OFF',
+          workDurationMs: 45000,
+        },
+        expectedVersion: 0,
+        commandId: randomUUID(),
+      },
+    }),
+    read,
+    async () => {
+      calls++;
+      return settings;
+    },
+  );
+  assert.equal(JSON.parse(response).error.code, 'VALIDATION_ERROR');
+  // 잘못된 요청이 저장 단계에 도달하지 않았는지 호출 횟수와 설정 버전으로 검증
+  assert.equal(calls, 0);
+  assert.equal(
+    db.prepare('SELECT revision FROM app_settings').get().revision,
+    0,
+  );
+});
