@@ -1,5 +1,15 @@
+import type { TimerConfig } from '@fitness/shared';
 import { startWorkSet } from './pre-work-countdown.ts';
-import { validateTimerConfig } from './timer-config-service.ts';
+import {
+  plannedRestCount,
+  validateTimerConfig,
+} from './timer-config-service.ts';
+
+function restDeadline(config: TimerConfig, setNo: number, workEndMs: number) {
+  if (setNo > plannedRestCount(config) || config.restDurationMs === null)
+    return null;
+  return workEndMs + config.restDurationMs;
+}
 
 // 실행 시각은 호출자가 같은 Clock 기준으로 전달하고 설정은 검증된 복사본만 사용
 export function startTimerSession(input: unknown, startedAtMs: number) {
@@ -43,7 +53,7 @@ export function startTimerSession(input: unknown, startedAtMs: number) {
         ? null
         : { prepMode, prepDurationMs };
   if (prep === null) throw new Error('VALIDATION_ERROR');
-  const { current } = startWorkSet(
+  const { current, next } = startWorkSet(
     { workDurationMs, targetCount, ...prep },
     1,
     startedAtMs,
@@ -54,6 +64,8 @@ export function startTimerSession(input: unknown, startedAtMs: number) {
     ...prep,
     workDurationMs,
     currentSet: 1,
+    // 운동 전 대기가 있으면 대기 종료가 아닌 운동 종료를 기준으로 휴식 알림 계획
+    restDeadlineMs: restDeadline(config, 1, (next ?? current).deadlineMs),
     targetCount,
     phase: current.phase,
     deadlineMs: current.deadlineMs,
@@ -67,6 +79,93 @@ export function startTimerSession(input: unknown, startedAtMs: number) {
 }
 
 type Started = ReturnType<typeof startTimerSession>;
+type WorkSession = Extract<Started, { workMode: 'COUNTDOWN' }>;
+
+// 운동 구간 종료 후 휴식 설정과 남은 세트에 따라 휴식·다음 세트 대기·종료 준비로 전환
+export function transitionWorkEnd(
+  state: WorkSession,
+  command: 'COMPLETE_SET' | 'WORK_DEADLINE',
+  nowMs: number,
+) {
+  // 잘못된 시각이나 이미 종료된 운동 구간에 대한 후속 명령 차단
+  if (!Number.isSafeInteger(nowMs) || nowMs < state.startedAtMs)
+    throw new Error('INVALID_TIME');
+  if (state.status !== 'ACTIVE' || state.phase !== 'WORK')
+    throw new Error('INVALID_STATE');
+  if (command !== 'COMPLETE_SET' && command !== 'WORK_DEADLINE')
+    throw new Error('INVALID_STATE');
+  const manual = command === 'COMPLETE_SET';
+  // 만료 시각부터 자동 만료가 우선하므로 뒤늦은 수동 완료와 이른 만료 콜백 차단
+  if (manual && nowMs >= state.deadlineMs) throw new Error('CONFLICT');
+  if (!manual && nowMs < state.deadlineMs) throw new Error('INVALID_STATE');
+  // 수동 완료는 수신 시각, 지연된 자동 만료는 원래 운동 종료 시각에서 휴식 계산
+  const endedAtMs = manual ? nowMs : state.deadlineMs;
+  const deadlineMs = restDeadline(state, state.currentSet, endedAtMs);
+  // 자동 경과를 사용자가 확인한 완료 횟수에 포함하지 않도록 구분 집계
+  const completed = {
+    ...state,
+    confirmedCount: state.confirmedCount + Number(manual),
+    elapsedCount: state.elapsedCount + Number(!manual),
+    completedWork: Object.freeze({
+      ...state.interval,
+      status: manual ? ('CONFIRMED' as const) : ('ELAPSED' as const),
+      endedAtMs,
+    }),
+  };
+  // 휴식 생략 시 마지막 세트는 종료 준비로 전환하고 나머지는 다음 세트 수동 시작 대기
+  if (deadlineMs === null) {
+    return Object.freeze({
+      ...completed,
+      phase:
+        state.currentSet === state.targetCount
+          ? ('READY_TO_FINISH' as const)
+          : ('READY' as const),
+      deadlineMs: null,
+      restDeadlineMs: null,
+      interval: null,
+    });
+  }
+  // 다음 세트를 자동으로 시작하지 않도록 현재 세트 번호로 휴식 구간 생성
+  return Object.freeze({
+    ...completed,
+    phase: 'REST' as const,
+    deadlineMs,
+    restDeadlineMs: deadlineMs,
+    interval: Object.freeze({
+      phase: 'REST' as const,
+      status: 'RUNNING' as const,
+      setNo: state.currentSet,
+      plannedMs: deadlineMs - endedAtMs,
+      startedAtMs: endedAtMs,
+    }),
+  });
+}
+
+type AfterWork = ReturnType<typeof transitionWorkEnd>;
+export function expireSetRest(state: AfterWork, nowMs: number) {
+  if (!Number.isSafeInteger(nowMs)) throw new Error('INVALID_TIME');
+  if (
+    state.status !== 'ACTIVE' ||
+    state.phase !== 'REST' ||
+    nowMs < state.deadlineMs
+  )
+    return state;
+  return Object.freeze({
+    ...state,
+    phase:
+      state.currentSet === state.targetCount
+        ? ('READY_TO_FINISH' as const)
+        : ('REST_TARGET_REACHED' as const),
+    interval: Object.freeze({
+      ...state.interval,
+      status: 'ELAPSED' as const,
+      endedAtMs: state.deadlineMs,
+    }),
+    deadlineMs: null,
+    restDeadlineMs: null,
+  });
+}
+
 type SingleRest = Extract<Started, { workMode: 'OFF' }>;
 type Ready = Omit<SingleRest, 'phase' | 'deadlineMs' | 'interval'> & {
   phase: 'READY_TO_FINISH';
@@ -103,7 +202,10 @@ export function transitionSingleRest(
 }
 
 // 휴식 전용 요약에서는 0회로 표시하는 대신 세트 지표 자체를 제외
-export function timerSummary(state: Started | Ready, finishedAtMs: number) {
+export function timerSummary(
+  state: Started | Ready | ReturnType<typeof expireSetRest>,
+  finishedAtMs: number,
+) {
   if (!Number.isSafeInteger(finishedAtMs) || finishedAtMs < state.startedAtMs)
     throw new Error('INVALID_TIME');
   const totalMs = finishedAtMs - state.startedAtMs;

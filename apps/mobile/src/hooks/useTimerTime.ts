@@ -30,6 +30,8 @@ export function useTimerTime(config: TimerConfig) {
   function toggleRest() {
     setDraft((prev) => ({
       ...prev,
+      // 휴식 재활성화 시 이전 선택을 이어받지 않도록 초기화
+      finalRestEnabled: undefined,
       restSeconds:
         prev.restSeconds === null ? String(defaultRestSeconds) : null,
     }));
@@ -56,6 +58,15 @@ export function useTimerTime(config: TimerConfig) {
     change: (workSeconds: string) =>
       setDraft((prev) => ({ ...prev, workSeconds })),
     toggleRest,
+    finalRest:
+      draft.workSeconds !== null && draft.restSeconds !== null
+        ? (draft.finalRestEnabled ?? true)
+        : null,
+    toggleFinalRest: () =>
+      setDraft((prev) => ({
+        ...prev,
+        finalRestEnabled: !(prev.finalRestEnabled ?? true),
+      })),
     changeRest: (restSeconds: string) =>
       setDraft((prev) => ({ ...prev, restSeconds })),
     apply: () =>

@@ -13,12 +13,14 @@ export const initialTimeDraftSchema = timerConfigSchema.transform((config) => ({
       ? null
       : String(config.restDurationMs / 1000),
   targetCount: config.targetCount === null ? null : String(config.targetCount),
+  finalRestEnabled:
+    config.workMode === 'COUNTDOWN' && config.restEnabled
+      ? config.finalRestEnabled
+      : undefined,
   existing:
     config.targetCount === null
       ? undefined
       : {
-          // 휴식 OFF의 강제 false가 재활성화 시 마지막 휴식 기본값을 덮지 않도록 분리
-          finalRestEnabled: config.restEnabled ? config.finalRestEnabled : true,
           prepMode: config.prepMode,
           prepDurationMs: config.prepDurationMs,
         },
@@ -33,6 +35,8 @@ const secondsSchema = z
 export const timeDraftSchema = z
   .strictObject({
     workSeconds: secondsSchema.nullable(),
+    // 미선택 초안만 기본 ON으로 처리하고 한쪽 OFF의 적용 값은 아래에서 false로 정규화
+    finalRestEnabled: z.boolean().default(true),
     restSeconds: secondsSchema.nullable(),
     targetCount: z
       .string()
@@ -43,7 +47,6 @@ export const timeDraftSchema = z
     // 최초 편집 시에만 원본 설정 사용. OFF 이후 다시 켤 때는 기본값으로 시작
     existing: z
       .strictObject({
-        finalRestEnabled: z.boolean(),
         prepMode: z.enum(['OFF', 'FIRST_ONLY', 'EVERY_SET']),
         prepDurationMs: z.int().nullable(),
       })
@@ -64,20 +67,21 @@ export const timeDraftSchema = z
       message: targetCountError,
     },
   )
-  .transform(({ workSeconds, restSeconds, targetCount, existing }) => {
-    const workEnabled = workSeconds !== null;
-    const restEnabled = restSeconds !== null;
-    // 비활성 구간의 시간과 종속 설정을 제거하고 활성 구간만 밀리초로 변환
-    return {
-      workMode: workEnabled ? ('COUNTDOWN' as const) : ('OFF' as const),
-      workDurationMs: workEnabled ? workSeconds * 1000 : null,
-      restEnabled,
-      restDurationMs: restEnabled ? restSeconds * 1000 : null,
-      targetCount: workEnabled ? targetCount : null,
-      finalRestEnabled:
-        workEnabled && restEnabled && (existing?.finalRestEnabled ?? true),
-      prepMode: workEnabled ? (existing?.prepMode ?? 'OFF') : 'OFF',
-      prepDurationMs: workEnabled ? (existing?.prepDurationMs ?? null) : null,
-    };
-  });
+  .transform(
+    ({ workSeconds, restSeconds, targetCount, finalRestEnabled, existing }) => {
+      const workEnabled = workSeconds !== null;
+      const restEnabled = restSeconds !== null;
+      // 비활성 구간의 시간과 종속 설정을 제거하고 활성 구간만 밀리초로 변환
+      return {
+        workMode: workEnabled ? ('COUNTDOWN' as const) : ('OFF' as const),
+        workDurationMs: workEnabled ? workSeconds * 1000 : null,
+        restEnabled,
+        restDurationMs: restEnabled ? restSeconds * 1000 : null,
+        targetCount: workEnabled ? targetCount : null,
+        finalRestEnabled: workEnabled && restEnabled && finalRestEnabled,
+        prepMode: workEnabled ? (existing?.prepMode ?? 'OFF') : 'OFF',
+        prepDurationMs: workEnabled ? (existing?.prepDurationMs ?? null) : null,
+      };
+    },
+  );
 export type TimeDraft = z.input<typeof timeDraftSchema>;

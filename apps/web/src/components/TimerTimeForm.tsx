@@ -38,6 +38,8 @@ export function TimerTimeForm({
   function toggleRest() {
     setDraft((prev) => ({
       ...prev,
+      // 휴식 재활성화 시 이전 선택을 이어받지 않도록 초기화
+      finalRestEnabled: undefined,
       restSeconds:
         prev.restSeconds === null ? String(defaultRestSeconds) : null,
     }));
@@ -95,6 +97,19 @@ export function TimerTimeForm({
             setDraft({ ...draft, targetCount: event.currentTarget.value })
           }
         />
+      )}
+      {draft.workSeconds !== null && draft.restSeconds !== null && (
+        <Button
+          checked={draft.finalRestEnabled ?? true}
+          onClick={() =>
+            setDraft((prev) => ({
+              ...prev,
+              finalRestEnabled: !(prev.finalRestEnabled ?? true),
+            }))
+          }
+        >
+          마지막 세트 휴식
+        </Button>
       )}
       {modeError && <div role="alert">{modeError}</div>}
       <Button

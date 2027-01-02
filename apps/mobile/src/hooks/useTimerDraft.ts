@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { TimerConfig } from '@fitness/shared';
 import { prepareSettingsReader } from '../services/database-service';
+import { plannedDurationMs } from '../services/timer-config-service';
 
 export function useTimerDraft() {
   const [config, setConfig] = useState<TimerConfig>();
@@ -20,5 +21,10 @@ export function useTimerDraft() {
       active = false;
     };
   }, []);
-  return { config, setConfig, failed };
+  return {
+    config,
+    setConfig,
+    failed,
+    plannedSeconds: config ? plannedDurationMs(config) / 1000 : null,
+  };
 }

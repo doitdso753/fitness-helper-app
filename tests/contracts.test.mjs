@@ -307,3 +307,135 @@ test('TC-M1-07-01 목표 세트 수 입력과 시작 시 설정 고정', async (
     );
   }
 });
+
+test('TC-M1-08-01 마지막 휴식 선택과 모드별 예정 합계', async () => {
+  const { plannedDurationMs, validateTimerConfig } =
+    await import('../apps/mobile/src/services/timer-config-service.ts');
+  const draft = { workSeconds: '45', restSeconds: '90', targetCount: '3' };
+  const apply = (patch = {}) =>
+    validateTimerConfig({
+      ...config,
+      ...timeDraftSchema.parse({ ...draft, ...patch }),
+    });
+  assert.equal(apply().finalRestEnabled, true);
+  for (const finalRestEnabled of [true, false]) {
+    const next = apply({ finalRestEnabled });
+    const total = finalRestEnabled ? 405000 : 315000;
+    assert.equal(plannedDurationMs(next), total);
+    assert.equal(
+      initialTimeDraftSchema.parse(next).finalRestEnabled,
+      finalRestEnabled,
+    );
+    for (const [prepMode, extra] of [
+      ['FIRST_ONLY', 5000],
+      ['EVERY_SET', 15000],
+    ]) {
+      assert.equal(
+        plannedDurationMs({ ...next, prepMode, prepDurationMs: 5000 }),
+        total + extra,
+      );
+    }
+  }
+  for (const [patch, total] of [
+    [{ restSeconds: null }, 135000],
+    [{ workSeconds: null, targetCount: null }, 90000],
+  ]) {
+    const next = apply({ ...patch, finalRestEnabled: true });
+    assert.equal(next.finalRestEnabled, false);
+    assert.equal(plannedDurationMs(next), total);
+    assert.throws(
+      () => validateTimerConfig({ ...next, finalRestEnabled: true }),
+      /VALIDATION_ERROR/,
+    );
+  }
+  assert.equal(
+    timeDraftSchema.safeParse({ ...draft, finalRestEnabled: 'false' }).success,
+    false,
+  );
+});
+
+test('TC-M1-08-02 1세트 수동 완료와 자동 만료의 마지막 휴식 및 예약 시각', async () => {
+  const { startTimerSession, transitionWorkEnd, expireSetRest } =
+    await import('../apps/mobile/src/services/timer-session.ts');
+  const work = {
+    ...config,
+    workMode: 'COUNTDOWN',
+    targetCount: 1,
+    workDurationMs: 45000,
+  };
+  for (const finalRestEnabled of [true, false]) {
+    for (const command of ['COMPLETE_SET', 'WORK_DEADLINE']) {
+      const manual = command === 'COMPLETE_SET';
+      const session = startTimerSession({ ...work, finalRestEnabled }, 0);
+      assert.equal(session.restDeadlineMs, finalRestEnabled ? 135000 : null);
+      const result = transitionWorkEnd(
+        session,
+        command,
+        manual ? 20000 : 46000,
+      );
+      assert.equal(result.confirmedCount, manual ? 1 : 0);
+      assert.equal(result.elapsedCount, manual ? 0 : 1);
+      assert.equal(
+        result.completedWork.status,
+        manual ? 'CONFIRMED' : 'ELAPSED',
+      );
+      if (!finalRestEnabled) {
+        assert.equal(result.phase, 'READY_TO_FINISH');
+        assert.equal(result.restDeadlineMs, null);
+        assert.equal(result.deadlineMs, null);
+        assert.equal(result.interval, null);
+        continue;
+      }
+      const end = manual ? 110000 : 135000;
+      assert.equal(result.phase, 'REST');
+      assert.equal(result.interval.plannedMs, 90000);
+      assert.equal(result.restDeadlineMs, end);
+      assert.equal(expireSetRest(result, end - 1), result);
+      const ready = expireSetRest(result, end);
+      assert.equal(ready.phase, 'READY_TO_FINISH');
+      assert.equal(ready.status, 'ACTIVE');
+      assert.equal(ready.restDeadlineMs, null);
+      assert.equal(ready.interval.endedAtMs, end);
+    }
+  }
+  const withoutRest = startTimerSession(
+    { ...work, restEnabled: false, restDurationMs: null },
+    0,
+  );
+  assert.equal(withoutRest.restDeadlineMs, null);
+  assert.equal(
+    transitionWorkEnd(withoutRest, 'COMPLETE_SET', 20000).phase,
+    'READY_TO_FINISH',
+  );
+  const delayed = startTimerSession({ ...work, finalRestEnabled: true }, 0);
+  assert.throws(
+    () => transitionWorkEnd(delayed, 'COMPLETE_SET', 45000),
+    /CONFLICT/,
+  );
+  const lateRest = transitionWorkEnd(delayed, 'WORK_DEADLINE', 150000);
+  const lateReady = expireSetRest(lateRest, 150000);
+  assert.equal(lateReady.phase, 'READY_TO_FINISH');
+  assert.equal(lateReady.interval.endedAtMs, 135000);
+  assert.equal(lateReady.restDeadlineMs, null);
+  assert.throws(() => {
+    lateRest.finalRestEnabled = false;
+  }, TypeError);
+  // 마지막 휴식 생략은 앞 세트의 휴식에 영향이 없어야 함
+  for (const targetCount of [3, 100]) {
+    const first = startTimerSession({ ...work, targetCount }, 0);
+    const rest = transitionWorkEnd(first, 'WORK_DEADLINE', 45000);
+    assert.equal(rest.phase, 'REST');
+    assert.equal(expireSetRest(rest, 135000).phase, 'REST_TARGET_REACHED');
+    const last = transitionWorkEnd(
+      {
+        ...first,
+        currentSet: targetCount,
+        interval: { ...first.interval, setNo: targetCount },
+      },
+      'WORK_DEADLINE',
+      45000,
+    );
+    assert.equal(last.phase, 'READY_TO_FINISH');
+    assert.equal(last.restDeadlineMs, null);
+  }
+});

@@ -54,6 +54,13 @@ export function TimerTimeForm({
           error={form.countError}
         />
       )}
+      {form.finalRest !== null && (
+        <Button
+          label="마지막 세트 휴식"
+          checked={form.finalRest}
+          onPress={form.toggleFinalRest}
+        />
+      )}
       {form.modeError && (
         <Text accessibilityRole="alert" style={{ color: colors.error }}>
           {form.modeError}

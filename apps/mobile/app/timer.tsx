@@ -9,7 +9,7 @@ import { Button } from '../src/components/Controls';
 
 export default function TimerScreen() {
   const colors = usePalette();
-  const { config, setConfig, failed } = useTimerDraft();
+  const { config, setConfig, failed, plannedSeconds } = useTimerDraft();
   const [editing, setEditing] = useState(false);
   return (
     <SafeAreaView
@@ -66,6 +66,14 @@ export default function TimerScreen() {
                 목표 {config.targetCount}세트
               </Text>
             )}
+            {config.workMode === 'COUNTDOWN' && config.restEnabled && (
+              <Text style={{ color: colors.text, fontSize: tokens.fontSize }}>
+                마지막 세트 휴식 · {config.finalRestEnabled ? 'ON' : 'OFF'}
+              </Text>
+            )}
+            <Text style={{ color: colors.text, fontSize: tokens.fontSize }}>
+              설정 시간 합계 · {plannedSeconds}초
+            </Text>
             <Button label="타이머 설정" onPress={() => setEditing(true)} />
           </>
         )}

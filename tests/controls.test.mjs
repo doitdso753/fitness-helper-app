@@ -107,15 +107,16 @@ test('TC-M1-04-02 양 테마의 컨트롤 대비와 최소 터치 크기', () =>
   }
 });
 
-test('TC-M1-05-01 Web 편집 폼은 활성화된 시간만 초 단위로 표시한다', async (t) => {
+test('TC-M1-05-01·TC-M1-08-01 Web 편집 폼은 활성 시간과 유효한 마지막 휴식 선택만 표시한다', async (t) => {
   const { server, render } = await setupRenderer(t);
   const { TimerTimeForm } = await server.ssrLoadModule(
     '/src/components/TimerTimeForm.tsx',
   );
-  for (const [work, rest] of [
-    [false, true],
-    [true, false],
-    [true, true],
+  for (const [work, rest, finalRestEnabled] of [
+    [false, true, false],
+    [true, false, false],
+    [true, true, true],
+    [true, true, false],
   ]) {
     const html = render(TimerTimeForm, {
       config: {
@@ -124,7 +125,7 @@ test('TC-M1-05-01 Web 편집 폼은 활성화된 시간만 초 단위로 표시�
         restEnabled: rest,
         restDurationMs: rest ? 90000 : null,
         targetCount: work ? 4 : null,
-        finalRestEnabled: work && rest,
+        finalRestEnabled,
         prepMode: 'OFF',
         prepDurationMs: null,
         notificationSettings: {
@@ -138,6 +139,14 @@ test('TC-M1-05-01 Web 편집 폼은 활성화된 시간만 초 단위로 표시�
     });
     if (work) assert.match(html, /목표 세트 수<input[^>]*value="4"/);
     else assert.doesNotMatch(html, /세트|마지막 휴식/);
+    if (work && rest) {
+      assert.match(
+        html,
+        new RegExp(
+          'aria-checked="' + finalRestEnabled + '"[^>]*>마지막 세트 휴식',
+        ),
+      );
+    } else assert.doesNotMatch(html, /마지막 세트 휴식/);
     assert.equal(html.includes('운동 시간(초)'), work);
     assert.equal(html.includes('휴식 시간(초)'), rest);
     assert.equal(html.includes('value="45"'), work);
