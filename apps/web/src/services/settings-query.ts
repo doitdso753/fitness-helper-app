@@ -1,12 +1,13 @@
 import { QueryClient, queryOptions } from '@tanstack/react-query';
-import type { CacheEvent, InitialData } from '@fitness/shared';
+import type { InitialData } from '@fitness/shared';
+import type { CacheEventHandler } from '../types/bridge.ts';
 import type { createBridge } from '../adapters/bridge-client.ts';
 
 const key = ['settings'] as const;
 
 export function createSettingsQuery(
   connect: (
-    change: (event: CacheEvent) => void,
+    change: CacheEventHandler,
   ) => ReturnType<typeof createBridge> | undefined,
 ) {
   const client = new QueryClient();

@@ -1,7 +1,6 @@
 import {
   appReadySchema,
   cacheEventSchema,
-  type CacheEvent,
   bridgeLimit,
   bridgeTimeout,
   bridgeRequestSchema,
@@ -12,6 +11,7 @@ import {
   type InitialData,
   type UpdatePayload,
 } from '@fitness/shared';
+import type { CacheEventHandler } from '../types/bridge.ts';
 
 export class BridgeError extends Error {
   constructor(code: BridgeCode) {
@@ -32,7 +32,7 @@ type Pending = {
 export function createBridge(
   send: (raw: string) => void,
   timeout = bridgeTimeout,
-  onChange?: (event: CacheEvent) => void,
+  onChange?: CacheEventHandler,
 ) {
   const pending = new Map<string, Pending>();
   let disposed = false;

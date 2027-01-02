@@ -1,5 +1,5 @@
 import { createBridge } from './bridge-client';
-import type { CacheEvent } from '@fitness/shared';
+import type { CacheEventHandler } from '../types/bridge.ts';
 
 declare global {
   interface Window {
@@ -7,7 +7,7 @@ declare global {
   }
 }
 
-export function connectNative(onChange: (event: CacheEvent) => void) {
+export function connectNative(onChange: CacheEventHandler) {
   const port = window.ReactNativeWebView;
   // 독립 웹 실행은 허용하고 내장 홈에서만 통신 채널 누락을 오류로 처리
   if (!port) return;
