@@ -101,6 +101,22 @@ export const bridgeRequestSchema = z.discriminatedUnion('type', [
 ]);
 export type BridgeRequest = z.infer<typeof bridgeRequestSchema>;
 export type UpdatePayload = z.infer<typeof updateRequestSchema>['payload'];
+export const cacheEventSchema = z.discriminatedUnion('event', [
+  z.strictObject({
+    version: z.literal(1),
+    event: z.literal('SETTINGS_CHANGED'),
+    payload: z.strictObject({
+      entity: z.literal('settings'),
+      revision: z.number().int().nonnegative(),
+    }),
+  }),
+  z.strictObject({
+    version: z.literal(1),
+    event: z.literal('DATA_RESET_COMPLETED'),
+    payload: z.strictObject({ entity: z.literal('all') }),
+  }),
+]);
+export type CacheEvent = z.infer<typeof cacheEventSchema>;
 export const appReadySchema = z.strictObject({
   version: z.literal(1),
   event: z.literal('APP_READY'),

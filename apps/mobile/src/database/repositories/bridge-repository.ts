@@ -44,6 +44,7 @@ export function createMutationRunner(
     payload: UpdatePayload,
     save: (payload: UpdatePayload) => Promise<Settings>,
   ) => {
+    // 같은 DB 연결에서 트랜잭션이 겹치지 않도록 저장 요청을 접수 순서대로 실행
     const job = tail.then(async () => {
       const type = 'SETTINGS_UPDATE';
       const json = JSON.stringify(payload);
@@ -63,6 +64,7 @@ export function createMutationRunner(
         let settings: Settings;
         // 같은 명령 ID와 내용으로 재요청한 경우 현재 설정 대신 최초 저장 결과 반환
         if (receipt) {
+          // 삭제된 영수증이나 내용이 다른 명령에 같은 ID를 재사용하는 경우 차단
           if (
             receipt.deleted_at !== null ||
             receipt.command_type !== type ||

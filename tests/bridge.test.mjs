@@ -315,3 +315,146 @@ test('TC-M0-10-02 초기 조회 오류는 저장소 원문을 노출하지 않�
     client.dispose();
   }
 });
+
+test('TC-M0-13-01 커밋 이후 중복·유실, 오프라인 재연결과 초기화', async (t) => {
+  const { QueryObserver, onlineManager, focusManager } =
+    await import('../apps/web/tests/query-tools.mjs');
+  const { createSettingsQuery } =
+    await import('../apps/web/src/services/settings-query.ts');
+  const { projectSettings, settingsChanged } =
+    await import('../apps/mobile/src/services/settings-service.ts');
+  const { settingsStore } =
+    await import('../apps/mobile/src/stores/settings-store.ts');
+  const { read, update } = fixture(t);
+  onlineManager.setOnline(false);
+  t.after(() => {
+    onlineManager.setOnline(true);
+    focusManager.setFocused(undefined);
+    settingsStore.setState({ settings: null });
+  });
+  let count = 0;
+  function open() {
+    let bridge;
+    const { client, options } = createSettingsQuery((change) => {
+      bridge = createBridge(
+        (raw) => {
+          count++;
+          dispatchBridge(event(raw), async () =>
+            projectSettings(await read()),
+          ).then(bridge.receive);
+        },
+        500,
+        change,
+      );
+      return bridge;
+    });
+    client.mount();
+    const observer = new QueryObserver(client, options);
+    const stop = observer.subscribe(() => {});
+    return {
+      client,
+      bridge,
+      async current() {
+        await t.waitFor(() =>
+          assert.ok(
+            observer.getCurrentResult().isSuccess &&
+              !observer.getCurrentResult().isFetching,
+          ),
+        );
+        return observer.getCurrentResult().data.settings;
+      },
+      close() {
+        stop();
+        client.unmount();
+        client.clear();
+        bridge.dispose();
+      },
+    };
+  }
+  async function save(theme) {
+    const { quickTimer, revision } = await read();
+    return projectSettings(
+      await update({
+        theme,
+        quickTimer,
+        expectedVersion: revision,
+        commandId: randomUUID(),
+      }),
+    );
+  }
+  let web = open();
+  const initial = await web.current();
+  assert.equal(count, 1);
+  const dark = await save('DARK');
+  assert.deepEqual(settingsStore.getState().settings, dark);
+  const hint = JSON.stringify(settingsChanged(dark));
+  web.bridge.receive(hint);
+  web.bridge.receive(hint);
+  assert.deepEqual(await web.current(), dark);
+  assert.deepEqual(projectSettings(initial), dark);
+  const sent = count;
+  web.bridge.receive(hint);
+  web.bridge.receive(
+    JSON.stringify({
+      ...settingsChanged(dark),
+      payload: { entity: 'settings', revision: 7, theme: 'LIGHT' },
+    }),
+  );
+  assert.equal(count, sent);
+  const light = await save('LIGHT');
+  assert.deepEqual(await web.current(), dark);
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await t.waitFor(() => assert.ok(count > sent));
+  assert.deepEqual(await web.current(), light);
+  const latest = await save('SYSTEM');
+  web.close();
+  web = open();
+  assert.deepEqual(await web.current(), latest);
+  web.client.setQueryData(['timer', 'state'], { old: true });
+  web.bridge.receive(
+    JSON.stringify({
+      version: 1,
+      event: 'DATA_RESET_COMPLETED',
+      payload: { entity: 'all' },
+    }),
+  );
+  assert.equal(web.client.getQueryData(['timer', 'state']), undefined);
+  assert.deepEqual(await web.current(), latest);
+  web.close();
+});
+
+test('TC-M0-13-01 최초 조회 도중 커밋된 변경을 이전 응답으로 덮지 않는다', async (t) => {
+  const { createSettingsQuery } =
+    await import('../apps/web/src/services/settings-query.ts');
+  const { read, update } = fixture(t);
+  let bridge;
+  const requests = [];
+  const { client, options } = createSettingsQuery((change) => {
+    bridge = createBridge((raw) => requests.push(raw), 500, change);
+    return bridge;
+  });
+  const pending = client.fetchQuery(options);
+  const old = await dispatchBridge(event(requests[0]), read);
+  const { quickTimer } = await read();
+  const latest = await update({
+    quickTimer,
+    theme: 'LIGHT',
+    expectedVersion: 0,
+    commandId: randomUUID(),
+  });
+  bridge.receive(
+    JSON.stringify({
+      version: 1,
+      event: 'SETTINGS_CHANGED',
+      payload: { entity: 'settings', revision: 1 },
+    }),
+  );
+  bridge.receive(old);
+  await t.waitFor(() => assert.equal(requests.length, 2));
+  assert.equal(client.getQueryData(['settings']), undefined);
+  bridge.receive(await dispatchBridge(event(requests[1]), read));
+  assert.deepEqual((await pending).settings, latest);
+  bridge.dispose();
+  client.clear();
+});

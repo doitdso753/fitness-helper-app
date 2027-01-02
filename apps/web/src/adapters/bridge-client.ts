@@ -1,5 +1,7 @@
 import {
   appReadySchema,
+  cacheEventSchema,
+  type CacheEvent,
   bridgeLimit,
   bridgeTimeout,
   bridgeRequestSchema,
@@ -30,6 +32,7 @@ type Pending = {
 export function createBridge(
   send: (raw: string) => void,
   timeout = bridgeTimeout,
+  onChange?: (event: CacheEvent) => void,
 ) {
   const pending = new Map<string, Pending>();
   let disposed = false;
@@ -48,6 +51,12 @@ export function createBridge(
     try {
       value = JSON.parse(raw);
     } catch {
+      return;
+    }
+    // 요청 ID 없이 도착하는 변경 알림과 준비 신호를 일반 응답과 분리
+    const change = cacheEventSchema.safeParse(value);
+    if (change.success) {
+      onChange?.(change.data);
       return;
     }
     if (appReadySchema.safeParse(value).success) {
@@ -102,6 +111,7 @@ export function createBridge(
         pending.delete(requestId);
         reject(new BridgeError('TIMEOUT'));
       }, timeout);
+      // 전송 직후 응답이 도착해도 요청을 찾을 수 있도록 전송 전에 등록
       pending.set(requestId, {
         type: parsed.data.type,
         resolve,
@@ -118,14 +128,17 @@ export function createBridge(
     });
   }
 
+  async function readSettings() {
+    const result = await request({ type: 'SETTINGS_GET', payload: {} });
+    if (!result.ok || !('permissions' in result.data))
+      throw new BridgeError('VALIDATION_ERROR');
+    return result.data;
+  }
   async function handshake(): Promise<InitialData> {
     // 초기 조회 중 BUSY 또는 TIMEOUT 발생 시에만 최대 3회 재시도
     for (let attempt = 0; ; attempt++) {
       try {
-        const result = await request({ type: 'SETTINGS_GET', payload: {} });
-        if (!result.ok || !('permissions' in result.data))
-          throw new BridgeError('VALIDATION_ERROR');
-        return result.data;
+        return await readSettings();
       } catch (error) {
         if (
           disposed ||
@@ -151,11 +164,13 @@ export function createBridge(
   }
   return {
     receive,
+    readSettings,
     request,
     // 중복 호출로 설정을 여러 번 조회하지 않도록 최초 연결 작업 공유
     start: () => (startup ??= handshake()),
     dispose() {
       disposed = true;
+      // 연결 종료 시 재시도 대기를 즉시 해제해 남은 타이머 정리
       wake?.();
       for (const task of pending.values()) {
         clearTimeout(task.timer);

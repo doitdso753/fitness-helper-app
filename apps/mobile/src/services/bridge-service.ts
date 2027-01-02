@@ -51,6 +51,7 @@ export async function dispatchBridge(
         },
       }),
     );
+  // 한글 등 다중 바이트 문자를 포함한 요청도 UTF-8 바이트 기준으로 크기 제한
   if (new TextEncoder().encode(raw).length > bridgeLimit)
     return fail('VALIDATION_ERROR');
   if (!('version' in value) || typeof value.version !== 'number')
@@ -90,6 +91,7 @@ export async function dispatchBridge(
       ? result
       : fail('INTERNAL_ERROR');
   } catch (error) {
+    // 저장소 오류 원문 노출을 막기 위해 충돌과 저장 실패를 공통 오류 코드로 변환
     return fail(
       error instanceof CommandConflict ? 'CONFLICT' : 'STORAGE_ERROR',
     );

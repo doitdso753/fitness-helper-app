@@ -2,7 +2,7 @@
 
 [진척 현황](PROGRESS.md) · [작업과 완료 기준](TASKS.md) · [상태 전이](docs/TIMER_STATE_MACHINE.md) · [DB 제약](docs/DATABASE.md) · [Bridge v1](docs/WEBVIEW_BRIDGE.md)
 
-**v3.12-S2 · 2027-01-01**　전체 71건 중 23건 통과, 0건 차단, 48건 미실행.
+**v3.12-S2 · 2027-01-01**　전체 71건 중 24건 통과, 0건 차단, 47건 미실행.
 
 ## 실행 및 판정 방법
 
@@ -115,7 +115,7 @@ python3 tests/verify_p0_sql.py
 | --- | --- | --- | --- | --- |
 | TC-M0-12-01 | 양 OS | 빈 시험 DB에서 앱을 두 번 실행한다. 설정과 user_version, foreign_keys 및 journal_mode를 조회한다. | 기본 설정은 한 건이고 001은 한 번만 적용된다. 버전 1, FK 활성, WAL을 확인한다. | [통과 R-018](#r-018) |
 | TC-M0-12-02 | 통합 | 별도 시험 DB에서 이행 중 실패를 주입한다. 미확인 구버전 스키마 사본으로도 시작한다. | 실패한 변경은 롤백된다. 미확인 DB는 삭제하거나 초기화하지 않고 보존 이행 필요성을 보고한다. | [통과 R-018](#r-018) |
-| TC-M0-13-01 | 통합 | 설정 저장 후 이벤트 중복·유실을 각각 재현하고 WebView를 다시 연다. | 커밋된 최신값을 재조회한다. 웹 저장소에 업무 데이터가 없고 초 단위 Bridge 메시지가 없다. | 미실행 |
+| TC-M0-13-01 | 통합 | 설정 저장 후 이벤트 중복·유실을 각각 재현하고 WebView를 다시 연다. | 커밋된 최신값을 재조회한다. 웹 저장소에 업무 데이터가 없고 초 단위 Bridge 메시지가 없다. | [통과 R-021](#r-021) |
 | TC-M0-14-01 | 양 OS | 큰 글자, 밝은 테마와 어두운 테마, 스크린 리더로 입력·오류·비활성 버튼을 확인한다. | 핵심 문구와 버튼이 잘리지 않고 ON/OFF와 오류를 색상 없이도 구분한다. | 미실행 |
 | TC-M0-15-01 | 환경 | 새 체크아웃에서 잠금 설치, 루트 검사 4종과 SQL 테스트를 실행하고 빌드 로그를 남긴다. | 설치·타입·린트·단위 테스트·웹 빌드·SQL 모두 성공한다. | 미실행 |
 | TC-M0-15-02 | 양 OS | iOS·Android 빌드를 각각 설치해 오프라인 첫 실행 → 내장 웹 → 설정 조회 → 재실행한다. | 플랫폼별 빌드 번호와 결과가 있고 개발 서버 없이 웹·Bridge·SQLite가 연결된다. | 미실행 |
@@ -419,3 +419,18 @@ Fitness Helper Debug(local.fitnesshelper.mobile), Expo SDK 58. [실행 절차](#
 - 모든 경우 설정 revision 0과 prepMode OFF를 확인했다. 일반 앱에 시험 저장 처리기를 열지 않았으며 권한 조회는 UNKNOWN으로 두었다.
 - 일반 Release 앱을 복원했을 때 두 가상 기기의 기존 설치에서 DB 보존 이행 안내가 표시됐다. 이 상태에서는 홈과 Bridge에 진입할 수 없다. 기존 DB를 초기화하거나 변환하지 않았다. 별도 식별자 m10check를 사용한 새 설치에서는 두 OS 모두 일반 홈이 표시됐다. 확인 후 별도 시험 앱만 제거했다.
 - pnpm run check:ci 성공. 타입·린트, Node 23건, Python SQLite 15건, 웹 자산 1건 통과. pnpm build:web, pnpm format:check, git diff --check, Docker Compose 웹 빌드 성공. pnpm test:ci 임시 저장소에서 정상·오류 주입·복구 종료 코드 0·2·0을 확인했다. xcodebuild Release 및 Gradle :app:assembleRelease 성공. 원격 CI와 실기기 통신은 미실행이다.
+
+<a id="r-021"></a>
+
+### R-021 · 2027-01-01 · TC-M0-13-01 통과
+
+- `node --test --test-name-pattern=M0-13 tests/bridge.test.mjs` 2건 통과. 최초 실행에서 비동기 대기 조건이 즉시 종료돼 실패했다. 조건을 단언하도록 고친 뒤 격리 SQLite의 커밋, Zustand 반영, 중복·유실, 오프라인 포커스 복귀, 재연결, 캐시 초기화 및 조회 도중 변경을 확인했다.
+- `pnpm bundle:web` 후 [시험 진입점](apps/mobile/tests/cache-entry.tsx)을 iOS Release 시뮬레이터의 Hermes 번들과 Android Release의 ENTRY_FILE로 사용했다. 실행마다 별도 시험 DB에서 DARK 저장 후 변경 힌트를 두 번 전달했다. 연결을 끊고 LIGHT를 저장한 뒤 WebView를 다시 생성했다. 실제 내장 홈의 CSS surface, localStorage·sessionStorage 항목 수와 IndexedDB DB 수, 유휴 4.2초 동안 Web에서 보낸 추가 요청 수를 확인했다.
+
+| 환경 | 중복 후 → 유실 후 재열기 | 저장소 두 차례 | 유휴 요청 | 전체 요청 시도 |
+| --- | --- | --- | --- | --- |
+| iPhone 18 Pro 시뮬레이터 iOS 27.3 | #14201c → #ffffff | 0/0/0 | 0 | 4 |
+| Medium Phone 에뮬레이터 Android 17 | #14201c → #ffffff | 비활성/0/0 | 0 | 6 |
+
+- iOS는 고정 대기로 두 결과를 확인했다. Android 첫 실행은 첫 측정에서 흰색이 표시됐고 재열기 측정 전에 캡처됐다. 최초 조회 성공과 실제 테마 반영을 기다리도록 시험 코드를 수정한 뒤 Android에서 재통과했다. 수정한 시험 진입점은 iOS에서 재실행하지 않았다.
+- `pnpm run check:ci` 타입·린트, Node 25건, Python SQLite 15건, 웹 자산 1건 통과. `pnpm build:web`, `pnpm format:check`, `git diff --check`, xcodebuild Release, Gradle :app:assembleRelease 성공. 두 플랫폼 모두 일반 Release 1.0.0 (1) 홈으로 복원 확인. 실기기와 원격 CI는 미실행이다.

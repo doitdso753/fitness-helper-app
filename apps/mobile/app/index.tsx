@@ -23,7 +23,11 @@ export default function HomeScreen() {
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
   const local = home === embeddedHome;
-  const colors = useColorScheme() === 'dark' ? tokens.dark : tokens.light;
+  const system = useColorScheme();
+  const dark =
+    bridge.theme === 'DARK' ||
+    ((!bridge.theme || bridge.theme === 'SYSTEM') && system === 'dark');
+  const colors = dark ? tokens.dark : tokens.light;
   // 개발 서버 오류 시 내장 홈으로 전환하고 내장 홈도 실패하면 재시도 화면 표시
   const showFailure = () => {
     bridge.reset();

@@ -13,18 +13,20 @@ function start() {
   if (started) return;
   started = true;
   report('listener');
-  connectNative(
-    ({ settings }) =>
-      report(
-        'applied=' +
-          ++applied +
-          ' rev=' +
-          settings.revision +
-          ' prep=' +
-          settings.quickTimer.prepMode,
-      ),
-    () => report('failed'),
-  );
+  connectNative(() => {})
+    ?.start()
+    .then(
+      ({ settings }) =>
+        report(
+          'applied=' +
+            ++applied +
+            ' rev=' +
+            settings.revision +
+            ' prep=' +
+            settings.quickTimer.prepMode,
+        ),
+      () => report('failed'),
+    );
 }
 // 관찰용 리스너는 실제 연결 코드에 이벤트를 재전송하지 않음
 window.addEventListener(

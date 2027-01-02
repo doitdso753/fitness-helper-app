@@ -1,6 +1,6 @@
 # WebView Bridge · P0 상세 계약 v3.12-S2
 
-P0 WebView는 일반 화면만 담당한다. Native에서 타이머를 실행하고 Service/Repository가 상태 변경을 소유한다. 기존 v3.12의 `PRESET_CREATE` 등 축약 표기는 설명용이며, 실제 wire type은 아래 `TIMER_PRESET_*`만 사용한다. 버전 1, UTF-8 JSON. 전체 P0 계약 중 M0-10에서 활성화한 범위는 아래와 같다.
+P0 WebView는 일반 화면만 담당한다. Native에서 타이머를 실행하고 Service/Repository가 상태 변경을 소유한다. 기존 v3.12의 `PRESET_CREATE` 등 축약 표기는 설명용이며, 실제 wire type은 아래 `TIMER_PRESET_*`만 사용한다. 버전 1, UTF-8 JSON. 전체 P0 계약 중 M0-10과 M0-13에서 활성화한 범위는 아래와 같다.
 
 Bridge의 행 식별자(id, sessionId, intervalId, presetId 등)는 기존 UUID 문자열이다. Repository에서 DB의 uuid와 매핑하고 내부 정수 PK와 FK는 전송하지 않는다.
 
@@ -9,7 +9,13 @@ Bridge의 행 식별자(id, sessionId, intervalId, presetId 등)는 기존 UUID 
 - 일반 앱은 내장 홈에서만 `SETTINGS_GET`을 허용한다. 설정을 검증해 테마를 반영하고 운동 전 대기 설정을 포함한 DTO를 전달한다. 권한 조회 연동 전에는 두 권한 모두 `UNKNOWN`이다. 개발 서버와 독립 웹 실행에는 Native 채널을 열지 않는다.
 - 앱 초기화 단계에서 SQLite를 준비한다. Native는 신뢰한 문서의 로드가 끝나고 조회 연결이 준비되면 `APP_READY`를 보낸다. Web은 이벤트 도착 여부와 관계없이 리스너 등록 후 조회한다. 요청당 5초가 지나거나 `BUSY`를 받으면 최초 조회만 최대 3회 재시도한다. 대기는 200·400·800ms이며 준비 신호가 오면 남은 대기를 끝낸다.
 - 요청·응답·이벤트는 UTF-8 64 KiB 이내다. React Native WebView의 문자열 postMessage를 사용한다. iOS는 최상위 문서만 허용한다. Android는 최상위 프레임과 내장 출처를 확인하고 송신 프레임을 확인할 수 없는 구형 채널은 사용하지 않는다. 로딩 중에는 설정을 전달하지 않으며 이전 문서의 응답을 새 문서로 보내지 않는다.
-- `SETTINGS_UPDATE`는 중복 명령 통합 시험에서만 저장 처리기를 주입한다. 설정 버전 비교와 성공 영수증 저장은 한 트랜잭션에서 수행한다. 일반 앱의 설정 변경, 권한 처리, 타이머·프리셋 명령과 조회 캐시는 해당 후속 작업에서 연결한다.
+- `SETTINGS_UPDATE`는 중복 명령 통합 시험에서만 저장 처리기를 주입한다. 설정 버전 비교와 성공 영수증 저장은 한 트랜잭션에서 수행한다. 일반 앱의 설정 변경, 권한 처리, 타이머·프리셋 명령은 해당 후속 작업에서 연결한다.
+
+### M0-13 설정 상태와 조회 캐시
+
+- Native 서비스는 SQLite에서 읽은 설정을 Zustand에 반영한다. 이전 revision의 지연 응답은 무시한다. 첫 조회 이후 설정이 변경되면 준비된 문서에만 `SETTINGS_CHANGED`를 보낸다. 저장 경로에서는 커밋 이후에만 상태를 반영한다.
+- WebView 문서별 TanStack Query 클라이언트가 `['settings']`에 조회 결과를 보관한다. 오프라인에서도 조회하며 최초 연결의 재시도는 Bridge만 담당한다. 재열기와 포그라운드 복귀 시 설정을 다시 읽는다. 웹 저장소에 영속화하거나 주기적으로 조회하지 않는다.
+- 이미 적용한 revision의 힌트는 무시한다. 조회 도중 새 변경이 도착하면 이전 응답을 적용하기 전에 재조회한다. `DATA_RESET_COMPLETED` 수신 시 비활성 캐시를 제거하고 활성 조회를 초기화한다. 초기화 명령과 설정 저장 UI는 M1 범위다.
 
 ## 1. 공통 envelope
 
