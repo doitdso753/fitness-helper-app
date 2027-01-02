@@ -5,6 +5,7 @@ import {
   defaultRestSeconds,
   defaultTargetCount,
   timeInputError,
+  targetCountError,
   type TimeDraft,
   type TimerConfig,
   timerConfigSchema,
@@ -30,6 +31,9 @@ export function TimerTimeForm({
   const restError = issues?.some((issue) => issue.path[0] === 'restSeconds')
     ? timeInputError
     : undefined;
+  const countError = issues?.some((issue) => issue.path[0] === 'targetCount')
+    ? targetCountError
+    : undefined;
   const modeError = issues?.find((issue) => !issue.path.length)?.message;
   function toggleRest() {
     setDraft((prev) => ({
@@ -48,6 +52,8 @@ export function TimerTimeForm({
         onClick={() =>
           setDraft((prev) => ({
             restSeconds: prev.restSeconds,
+            targetCount:
+              prev.workSeconds === null ? String(defaultTargetCount) : null,
             workSeconds: prev.workSeconds === null ? '' : null,
           }))
         }
@@ -79,8 +85,16 @@ export function TimerTimeForm({
           }
         />
       )}
-      {draft.workSeconds !== null && (
-        <div>목표 {draft.existing?.targetCount ?? defaultTargetCount}세트</div>
+      {draft.targetCount !== null && (
+        <Field
+          inputMode="numeric"
+          label="목표 세트 수"
+          value={draft.targetCount}
+          error={countError}
+          onChange={(event) =>
+            setDraft({ ...draft, targetCount: event.currentTarget.value })
+          }
+        />
       )}
       {modeError && <div role="alert">{modeError}</div>}
       <Button

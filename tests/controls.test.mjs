@@ -136,7 +136,7 @@ test('TC-M1-05-01 Web 편집 폼은 활성화된 시간만 초 단위로 표시�
         },
       },
     });
-    if (work) assert.match(html, /목표 4세트/);
+    if (work) assert.match(html, /목표 세트 수<input[^>]*value="4"/);
     else assert.doesNotMatch(html, /세트|마지막 휴식/);
     assert.equal(html.includes('운동 시간(초)'), work);
     assert.equal(html.includes('휴식 시간(초)'), rest);

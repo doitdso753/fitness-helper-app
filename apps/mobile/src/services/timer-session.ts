@@ -5,7 +5,10 @@ import { validateTimerConfig } from './timer-config-service.ts';
 export function startTimerSession(input: unknown, startedAtMs: number) {
   const config = validateTimerConfig(input);
   if (!Number.isSafeInteger(startedAtMs)) throw new Error('INVALID_TIME');
+  // 실행 중 원본 설정 변경이 이후 세트에 반영되지 않도록 검증된 사본의 중첩 설정까지 고정
+  Object.freeze(config.notificationSettings);
   const initial = {
+    ...config,
     status: 'ACTIVE' as const,
     confirmedCount: 0,
     elapsedCount: 0,
@@ -15,21 +18,20 @@ export function startTimerSession(input: unknown, startedAtMs: number) {
     const duration = config.restDurationMs;
     if (duration === null) throw new Error('VALIDATION_ERROR');
     // 휴식 전용은 첫 세트를 만들지 않고 단일 휴식으로 바로 진입
-    return {
+    return Object.freeze({
       ...initial,
       workMode: config.workMode,
       currentSet: null,
       targetCount: null,
-      finalRestEnabled: false,
       phase: 'REST' as const,
       deadlineMs: startedAtMs + duration,
-      interval: {
+      interval: Object.freeze({
         phase: 'REST' as const,
         setNo: null,
         plannedMs: duration,
         status: 'RUNNING' as const,
-      },
-    };
+      }),
+    });
   }
   const { workDurationMs, targetCount, prepMode, prepDurationMs } = config;
   if (workDurationMs === null || targetCount === null)
@@ -46,21 +48,22 @@ export function startTimerSession(input: unknown, startedAtMs: number) {
     1,
     startedAtMs,
   );
-  return {
+  return Object.freeze({
     ...initial,
     workMode: config.workMode,
+    ...prep,
+    workDurationMs,
     currentSet: 1,
     targetCount,
-    finalRestEnabled: config.finalRestEnabled,
     phase: current.phase,
     deadlineMs: current.deadlineMs,
-    interval: {
+    interval: Object.freeze({
       phase: current.phase,
       setNo: current.setNo,
       plannedMs: current.deadlineMs - startedAtMs,
       status: 'RUNNING' as const,
-    },
-  };
+    }),
+  });
 }
 
 type Started = ReturnType<typeof startTimerSession>;

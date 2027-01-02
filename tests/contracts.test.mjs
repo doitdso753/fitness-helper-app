@@ -71,7 +71,11 @@ test('TC-M1-04-01 운동 45초와 OFF 초안 정규화 및 Native 원본 DTO 검
   assert.equal(initial.workSeconds, null);
   const on = validateTimerConfig({
     ...config,
-    ...timeDraftSchema.parse({ ...initial, workSeconds: '45' }),
+    ...timeDraftSchema.parse({
+      ...initial,
+      targetCount: '4',
+      workSeconds: '45',
+    }),
   });
   assert.equal(on.workMode, 'COUNTDOWN');
   assert.equal(on.workDurationMs, 45000);
@@ -122,13 +126,15 @@ test('TC-M1-04-01 운동 45초와 OFF 초안 정규화 및 Native 원본 DTO 검
     undefined,
   ]) {
     assert.equal(
-      timeDraftSchema.safeParse({ ...initial, workSeconds }).success,
+      timeDraftSchema.safeParse({ ...initial, targetCount: '4', workSeconds })
+        .success,
       false,
     );
   }
   for (const workSeconds of ['1', '86400'])
     assert.equal(
-      timeDraftSchema.parse({ ...initial, workSeconds }).workDurationMs,
+      timeDraftSchema.parse({ ...initial, targetCount: '4', workSeconds })
+        .workDurationMs,
       Number(workSeconds) * 1000,
     );
   for (const workDurationMs of [0, 1500, 86401000, '45000', null])
@@ -145,7 +151,11 @@ test('TC-M1-04-01 휴식 OFF에서는 운동을 끈 초안을 적용할 수 없�
     ...config,
     restEnabled: false,
     restDurationMs: null,
-    ...timeDraftSchema.parse({ workSeconds: '45', restSeconds: null }),
+    ...timeDraftSchema.parse({
+      workSeconds: '45',
+      restSeconds: null,
+      targetCount: '4',
+    }),
   };
   assert.equal(workOnly.finalRestEnabled, false);
   const draft = initialTimeDraftSchema.parse(workOnly);
@@ -179,14 +189,22 @@ test('TC-M1-05-01 휴식 초 입력 범위와 세 조합의 Native 재검증', a
     undefined,
   ]) {
     assert.equal(
-      timeDraftSchema.safeParse({ ...initial, workSeconds: '45', restSeconds })
-        .success,
+      timeDraftSchema.safeParse({
+        ...initial,
+        targetCount: '4',
+        workSeconds: '45',
+        restSeconds,
+      }).success,
       false,
     );
   }
   for (const workSeconds of [null, '45']) {
     for (const restSeconds of [null, '1', '60', '86400']) {
-      const draft = { workSeconds, restSeconds };
+      const draft = {
+        workSeconds,
+        restSeconds,
+        targetCount: workSeconds === null ? null : '4',
+      };
       if (workSeconds === null && restSeconds === null) {
         assert.equal(timeDraftSchema.safeParse(draft).success, false);
         continue;
@@ -211,5 +229,81 @@ test('TC-M1-05-01 휴식 초 입력 범위와 세 조합의 Native 재검증', a
         /VALIDATION_ERROR/,
       );
     }
+  }
+});
+
+test('TC-M1-07-01 목표 세트 수 입력과 시작 시 설정 고정', async () => {
+  const { startTimerSession } =
+    await import('../apps/mobile/src/services/timer-session.ts');
+  const { startWorkSet } =
+    await import('../apps/mobile/src/services/pre-work-countdown.ts');
+  const draft = {
+    workSeconds: '45',
+    restSeconds: '90',
+    targetCount: String(defaultTargetCount),
+  };
+  assert.equal(timeDraftSchema.parse(draft).targetCount, 4);
+  for (const targetCount of [
+    '',
+    ' ',
+    '0',
+    '-1',
+    '101',
+    '1.5',
+    '1e1',
+    '+4',
+    ' 4',
+    '0x10',
+    null,
+    undefined,
+  ]) {
+    const result = timeDraftSchema.safeParse({ ...draft, targetCount });
+    assert.equal(result.success, false);
+    assert.ok(
+      result.error.issues.some((issue) => issue.path[0] === 'targetCount'),
+    );
+  }
+  const work = { ...config, ...timeDraftSchema.parse(draft) };
+  for (const targetCount of [0, 101, 1.5, null, undefined, '4']) {
+    assert.throws(
+      () => startTimerSession({ ...work, targetCount }, 1000),
+      /VALIDATION_ERROR/,
+    );
+  }
+  for (const targetCount of [1, 4, 100]) {
+    const input = {
+      ...config,
+      ...timeDraftSchema.parse({ ...draft, targetCount: String(targetCount) }),
+      notificationSettings: { ...config.notificationSettings },
+      prepMode: 'EVERY_SET',
+      prepDurationMs: 3000,
+    };
+    assert.equal(
+      initialTimeDraftSchema.parse(input).targetCount,
+      String(targetCount),
+    );
+    const session = startTimerSession(input, 1000);
+    // 시작 후 원본 편집과 실행 상태 직접 변경을 각각 검증
+    input.targetCount = 2;
+    input.workDurationMs = 5000;
+    input.restDurationMs = 10000;
+    input.prepDurationMs = 1000;
+    input.notificationSettings.soundEnabled = false;
+    assert.equal(session.targetCount, targetCount);
+    assert.equal(session.restDurationMs, 90000);
+    assert.equal(session.notificationSettings.soundEnabled, true);
+    assert.throws(() => {
+      session.targetCount = 2;
+    }, TypeError);
+    assert.throws(() => {
+      session.interval.plannedMs = 1;
+    }, TypeError);
+    const last = startWorkSet(session, targetCount, 2000);
+    assert.equal(last.current.deadlineMs, 5000);
+    assert.equal(last.next.deadlineMs, 50000);
+    assert.throws(
+      () => startWorkSet(session, targetCount + 1, 2000),
+      /INVALID_SET_NUMBER/,
+    );
   }
 });

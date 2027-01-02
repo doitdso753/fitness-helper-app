@@ -46,9 +46,13 @@ export function TimerTimeForm({
         />
       )}
       {form.targetCount !== null && (
-        <Text style={{ color: colors.text, fontSize: tokens.fontSize }}>
-          목표 {form.targetCount}세트
-        </Text>
+        <Field
+          label="목표 세트 수"
+          keyboardType="number-pad"
+          value={form.targetCount}
+          onChangeText={form.changeTargetCount}
+          error={form.countError}
+        />
       )}
       {form.modeError && (
         <Text accessibilityRole="alert" style={{ color: colors.error }}>

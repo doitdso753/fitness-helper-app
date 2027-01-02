@@ -5,6 +5,7 @@ import {
   defaultRestSeconds,
   defaultTargetCount,
   timeInputError,
+  targetCountError,
   type TimeDraft,
   type TimerConfig,
 } from '@fitness/shared';
@@ -22,6 +23,9 @@ export function useTimerTime(config: TimerConfig) {
   const restError = issues?.some((issue) => issue.path[0] === 'restSeconds')
     ? timeInputError
     : undefined;
+  const countError = issues?.some((issue) => issue.path[0] === 'targetCount')
+    ? targetCountError
+    : undefined;
   const modeError = issues?.find((issue) => !issue.path.length)?.message;
   function toggleRest() {
     setDraft((prev) => ({
@@ -32,10 +36,10 @@ export function useTimerTime(config: TimerConfig) {
   }
   return {
     workSeconds: draft.workSeconds,
-    targetCount:
-      draft.workSeconds === null
-        ? null
-        : (draft.existing?.targetCount ?? defaultTargetCount),
+    targetCount: draft.targetCount,
+    countError,
+    changeTargetCount: (targetCount: string) =>
+      setDraft((prev) => ({ ...prev, targetCount })),
     restSeconds: draft.restSeconds,
     workError,
     restError,
@@ -45,6 +49,8 @@ export function useTimerTime(config: TimerConfig) {
     toggle: () =>
       setDraft((prev) => ({
         restSeconds: prev.restSeconds,
+        targetCount:
+          prev.workSeconds === null ? String(defaultTargetCount) : null,
         workSeconds: prev.workSeconds === null ? '' : null,
       })),
     change: (workSeconds: string) =>
